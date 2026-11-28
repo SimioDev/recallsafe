@@ -1,6 +1,8 @@
 # RecallSafe
 
-![RecallSafe](assets/logo.png)
+<p align="center">
+  <img src="assets/logo.png" alt="RecallSafe" width="200">
+</p>
 
 Local-first semantic memory, quota awareness, and Bash guardrails for Claude Code. One install, zero external services: no cloud account, no vault, no server to run.
 
