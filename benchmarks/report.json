@@ -1,0 +1,15 @@
+{
+  "generatedAt": "2026-11-28T01:24:31.560Z",
+  "hookOverhead": {
+    "iterations": 1000,
+    "medianMs": 0.007411999999995089,
+    "p95Ms": 0.0177890000000005
+  },
+  "guardrailCoverage": {
+    "destructiveSampleCount": 15,
+    "safeSampleCount": 15,
+    "blockedCount": 15,
+    "falsePositiveCount": 0,
+    "total": 30
+  }
+}
