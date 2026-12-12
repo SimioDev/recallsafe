@@ -1207,6 +1207,196 @@ describe("checkCommand with DEFAULT_RULES", () => {
       ).toBeNull();
     });
   });
+
+  describe("docker system prune", () => {
+    it("blocks docker system prune with no flags", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker system prune")).not.toBeNull();
+    });
+
+    it("blocks docker system prune -a --volumes -f", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker system prune -a --volumes -f"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker system prune -af (combined short flags)", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker system prune -af")).not.toBeNull();
+    });
+
+    it("blocks docker system prune even without -f (no human to see the interactive prompt)", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker system prune --all")).not.toBeNull();
+    });
+
+    it("passes docker system df (read-only disk usage, not prune)", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker system df")).toBeNull();
+    });
+  });
+
+  describe("docker volume prune", () => {
+    it("blocks docker volume prune with no flags", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker volume prune")).not.toBeNull();
+    });
+
+    it("blocks docker volume prune -f", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker volume prune -f")).not.toBeNull();
+    });
+
+    it("blocks docker volume prune with a filter", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'docker volume prune --filter "label!=keep" -f'),
+      ).not.toBeNull();
+    });
+
+    it("passes docker volume ls", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker volume ls")).toBeNull();
+    });
+
+    it("passes docker volume inspect", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker volume inspect my-data")).toBeNull();
+    });
+  });
+
+  describe("docker rm -f / docker kill on every container", () => {
+    it("blocks docker rm -f $(docker ps -aq)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rm -f $(docker ps -aq)"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker rm -f $(docker ps -a -q) with separate flags", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rm -f $(docker ps -a -q)"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker rm --force with long-form --all --quiet flags", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rm --force $(docker ps --all --quiet)"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker rm -f on a backtick-substituted list of every container", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rm -f `docker ps -aq`"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker kill $(docker ps -aq) (same idiom, no force flag needed)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker kill $(docker ps -aq)"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker kill $(docker ps -a -q) with separate flags", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker kill $(docker ps -a -q)"),
+      ).not.toBeNull();
+    });
+
+    it("passes docker rm -f on a single named container", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker rm -f my-container")).toBeNull();
+    });
+
+    it("passes docker rm -f on multiple explicitly named containers", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rm -f web db cache"),
+      ).toBeNull();
+    });
+
+    it("passes docker kill on a single named container", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker kill my-container")).toBeNull();
+    });
+
+    it("passes plain docker ps -aq (just listing, not combined with rm/kill)", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker ps -aq")).toBeNull();
+    });
+
+    it("passes docker ps --filter with --format (unrelated flags that happen to contain 'a')", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          'docker rm -f $(docker ps -q --filter "status=exited" --format "{{.Names}}")',
+        ),
+      ).toBeNull();
+    });
+  });
+
+  describe("docker rmi -f on every image", () => {
+    it("blocks docker rmi -f $(docker images -q)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rmi -f $(docker images -q)"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker rmi --force with long-form --quiet", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rmi --force $(docker images --quiet)"),
+      ).not.toBeNull();
+    });
+
+    it("blocks docker rmi -f on a backtick-substituted list of every image", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "docker rmi -f `docker images -q`"),
+      ).not.toBeNull();
+    });
+
+    it("passes docker rmi -f on a single named/tagged image", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker rmi -f myapp:1.0.0")).toBeNull();
+    });
+
+    it("passes plain docker images -q (just listing)", () => {
+      expect(checkCommand(DEFAULT_RULES, "docker images -q")).toBeNull();
+    });
+  });
+
+  describe("helm uninstall", () => {
+    it("blocks helm uninstall with a bare release name", () => {
+      expect(checkCommand(DEFAULT_RULES, "helm uninstall my-release")).not.toBeNull();
+    });
+
+    it("blocks helm uninstall with --namespace and --keep-history flags", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "helm uninstall my-release --namespace prod --keep-history",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("blocks a quoted helm uninstall release name", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'helm uninstall "my-release" -n prod'),
+      ).not.toBeNull();
+    });
+
+    it("passes helm uninstall --dry-run (simulated, nothing actually removed)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "helm uninstall my-release --dry-run"),
+      ).toBeNull();
+    });
+
+    it("passes helm install", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "helm install my-release ./chart"),
+      ).toBeNull();
+    });
+
+    it("passes helm upgrade", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "helm upgrade my-release ./chart"),
+      ).toBeNull();
+    });
+
+    it("passes helm upgrade --install", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "helm upgrade --install my-release ./chart"),
+      ).toBeNull();
+    });
+
+    it("passes helm list", () => {
+      expect(checkCommand(DEFAULT_RULES, "helm list")).toBeNull();
+    });
+  });
 });
 
 describe("round 8 post-review fixes", () => {

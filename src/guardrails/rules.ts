@@ -111,6 +111,74 @@ const GEM_YANK = String.raw`\bgem\s+yank\b`;
 // real, commonly used ways to retract a published package from a NuGet feed.
 const NUGET_DELETE = String.raw`\b(?:dotnet\s+)?nuget\s+delete\b`;
 
+// Plain (non-Swarm) Docker destructive operations. DOCKER_SWARM_WRITE above
+// only covers service/stack/node/secret/config; this is the equivalent
+// coverage for the local engine itself.
+
+// `docker system prune` deletes stopped containers, unused networks/images
+// and (with --volumes) unused volumes. Docker's own interactive confirmation
+// prompt (shown whenever -f/--force is absent) is the actual safety net here,
+// but in an agent context there is no human present to see or answer that
+// prompt, so the flag's presence or absence makes no difference and the
+// command is blocked either way. `docker system df` is read-only disk-usage
+// reporting and is a different subcommand entirely, so it is unaffected.
+const DOCKER_SYSTEM_PRUNE = String.raw`\bdocker\s+system\s+prune\b`;
+
+// `docker volume prune` deletes unused volumes, which can hold real
+// persistent data (database files, ...). Same reasoning as system prune on
+// why -f is not an exemption.
+const DOCKER_VOLUME_PRUNE = String.raw`\bdocker\s+volume\s+prune\b`;
+
+// Shared flag-detection fragments for the "remove every container/image"
+// idioms below. `(?<!-)` keeps a cluster alternative from matching the
+// second dash of an unrelated long flag that merely contains the letter (for
+// example `--filter`/`--format` contain `f`/`a`): without the guard,
+// `-[a-zA-Z]*a[a-zA-Z]*\b` could start its match right after the first `-`
+// of `--format`, wrongly reporting that `--all` is present.
+const DOCKER_ALL_FLAG = String.raw`(?:(?<!-)-[a-zA-Z]*a[a-zA-Z]*\b|--all\b)`;
+const DOCKER_QUIET_FLAG = String.raw`(?:(?<!-)-[a-zA-Z]*q[a-zA-Z]*\b|--quiet\b)`;
+const DOCKER_FORCE_FLAG = String.raw`(?:(?<!-)-[a-zA-Z]*f[a-zA-Z]*\b|--force\b)`;
+
+// `docker rm -f <container>` on one or more explicitly named containers is a
+// common, intentional, everyday action (forcing a graceful-shutdown skip on
+// a container someone already wants gone right now) and is deliberately NOT
+// blocked: flagging it would be too disruptive for too little benefit. What
+// is blocked is the specific "every container, running or not" idiom --
+// `docker rm -f $(docker ps -aq)` / `$(docker ps -a -q)` and backtick
+// equivalents -- which removes the entire container fleet in one shot, not
+// whatever the author actually meant to clean up. `docker ps -aq` by itself
+// (just listing IDs) is unaffected, since the rule only fires when `docker
+// rm` is also present naming it as part of the same statement.
+const DOCKER_RM_ALL_CONTAINERS = String.raw`\bdocker\s+rm\b(?=[^&;|\n]*${DOCKER_FORCE_FLAG})(?=[^&;|\n]*\bdocker\s+ps\b)(?=[^&;|\n]*${DOCKER_ALL_FLAG})(?=[^&;|\n]*${DOCKER_QUIET_FLAG})`;
+
+// Same "every container" idiom combined with `docker kill` instead of
+// `docker rm -f`. `docker kill` always sends SIGKILL immediately with no
+// force flag of its own, so unlike rm there is no force-flag lookahead here.
+const DOCKER_KILL_ALL_CONTAINERS = String.raw`\bdocker\s+kill\b(?=[^&;|\n]*\bdocker\s+ps\b)(?=[^&;|\n]*${DOCKER_ALL_FLAG})(?=[^&;|\n]*${DOCKER_QUIET_FLAG})`;
+
+// `docker rmi -f <image>` on one or more explicitly named/tagged images is
+// likewise left unblocked for the same reason as rm -f above. What is
+// blocked is `docker rmi -f $(docker images -q)` and backtick equivalents --
+// every local image at once. Unlike the container idiom, `docker images -q`
+// alone (no -a) already lists every top-level image, so no "all" flag
+// lookahead is required here, only the presence of the images subcommand and
+// its quiet flag.
+const DOCKER_RMI_ALL_IMAGES = String.raw`\bdocker\s+rmi\b(?=[^&;|\n]*${DOCKER_FORCE_FLAG})(?=[^&;|\n]*\bdocker\s+images\b)(?=[^&;|\n]*${DOCKER_QUIET_FLAG})`;
+
+// `helm uninstall` removes every resource of a deployed release at once, a
+// meaningfully bigger blast radius than a single `kubectl delete`, so it is
+// blocked regardless of flags around it -- except `--dry-run`, which Helm
+// has supported on uninstall since 3.1 and which simulates the removal
+// without actually touching the cluster.
+//
+// `helm rollback` without `--dry-run` was considered and deliberately NOT
+// added: rolling back is itself the normal, intended way to recover from a
+// bad release, not a destructive action in the same sense as the others
+// here. Blocking the ordinary form of a recovery command would get in the
+// way of exactly the situation guardrails exist to help with, with no real
+// upside, so no rule was added for it.
+const HELM_UNINSTALL = String.raw`\bhelm\s+uninstall\b(?![^&;|\n]*--dry-run\b)`;
+
 export const DEFAULT_RULES: Rule[] = [
   {
     pattern: KUBECTL_WRITE,
@@ -226,6 +294,36 @@ export const DEFAULT_RULES: Rule[] = [
     pattern: NUGET_DELETE,
     message:
       "nuget delete blocked: unlisting/deleting a published package version breaks everyone depending on it. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: DOCKER_SYSTEM_PRUNE,
+    message:
+      "docker system prune blocked: this deletes stopped containers, unused networks and images, and with --volumes unused volumes too, often more than expected. Confirm explicitly before running for real, or use docker system df to see what would be reclaimed first.",
+  },
+  {
+    pattern: DOCKER_VOLUME_PRUNE,
+    message:
+      "docker volume prune blocked: this deletes unused volumes, which can hold real persistent data such as a database's files. Confirm explicitly before running for real, or inspect with docker volume ls first.",
+  },
+  {
+    pattern: DOCKER_RM_ALL_CONTAINERS,
+    message:
+      "docker rm -f on every container (docker ps -a -q) blocked: this force-removes the entire container fleet at once, not just one. Target specific container names or IDs instead, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: DOCKER_KILL_ALL_CONTAINERS,
+    message:
+      "docker kill on every container (docker ps -a -q) blocked: this kills the entire container fleet at once, not just one. Target specific container names or IDs instead, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: DOCKER_RMI_ALL_IMAGES,
+    message:
+      "docker rmi -f on every image (docker images -q) blocked: this force-removes the entire local image cache at once, not just one. Target specific image names or tags instead, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: HELM_UNINSTALL,
+    message:
+      "helm uninstall blocked: this removes an entire deployed release's resources from the cluster, a bigger blast radius than a single kubectl delete. Confirm explicitly before running for real, or add --dry-run to preview first.",
   },
 ];
 
