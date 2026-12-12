@@ -1,7 +1,17 @@
 import type { Rule } from "./rules.js";
+import {
+  isBlank,
+  isWordBreak,
+  readWord,
+  lexRegion,
+  type QuotedPart,
+  type QuotedToken,
+  type Token,
+} from "./lexer.js";
 
 /**
- * Quote masking (scanRegion below, formerly maskQuotedSpans).
+ * Quote masking (formerly maskQuotedSpans, then scanRegion; since the last
+ * round below, `lexRegion` in lexer.ts plus `renderViews` here).
  *
  * Replaces the CONTENTS of every properly paired "..." or '...' quoted span
  * with a neutral placeholder character, one per original character
@@ -276,51 +286,71 @@ import type { Rule } from "./rules.js";
  * glob (optionally preceded by a `.` for dotfile globs) on the existing
  * alternatives; a deeper path (`/usr/local/`, `~/Documents/`) is still
  * deliberately not matched, same boundary `/home` already had.
+ *
+ * Round 8 (round 9 in the project's own count): formalized the engine into a
+ * real tokenizer/token-stream architecture, no behavior change, in
+ * preparation for expanded rule coverage. Rounds 1-7 above refer to
+ * `scanRegion`, `scanSubstitution`, `scanBackticks`, `consumeHeredocBodies`,
+ * `neutralizeRevealSeparator`, `maskTextSinks` and `maskQuotedWord`, which
+ * wrote the masked and revealed views directly into two shared character
+ * arrays while scanning. That single pass is now split in three stages:
+ *
+ * 1. Lexing (`lexer.ts`). `tokenize`/`lexRegion` run the same state machine
+ *    (none / single / double / ansi-c, comments, heredocs) and emit a token
+ *    tree instead of writing views: `word`, `blank`, `newline`, `operator`,
+ *    `comment`, `heredoc-op`, `heredoc-body`, `quoted` (with `content` and
+ *    embedded parts), `substitution`, `backtick`, `arithmetic` and
+ *    `depth-limit`. At `$(`, `$((`, `((` and a top-level backtick the lexer
+ *    re-enters itself on the inner region and stores the inner tokens as
+ *    `children`, which is what `scanRegion`'s recursion did. Heredoc bodies
+ *    of unquoted delimiters carry the substitutions bash expands in them.
+ * 2. Rendering (`renderViews` below). Each token type declares its writes:
+ *    quoted content becomes MASK in the masked view and keeps its text in
+ *    the revealed view with separator characters neutralized (round 7,
+ *    finding H); quote delimiters are removed from the revealed view;
+ *    comments and heredoc bodies are hidden from both; a substitution or
+ *    backtick embedded in double quotes is masked whole in the masked view.
+ *    The text-sink pass (round 7, finding G) no longer writes into the
+ *    revealed view: `textSinkRanges` returns the quoted ranges of sink
+ *    arguments as an overlay that is applied after rendering.
+ * 3. Extraction. `collectExecuted` walks the token tree for the bodies of
+ *    the outermost substitutions and backticks, and the command-name
+ *    extractors (`bash -c`, `eval`, `psql -c`, `ssh` ...) still match
+ *    against the masked view and read words with `readWord`. Every
+ *    extracted string is checked by re-running `tokenize` on it one nesting
+ *    level deeper, under the same Budget.
+ *
+ * The transitions, depth limits, budget accounting and the order in which
+ * nested strings are checked are unchanged. Equivalence was checked by
+ * comparing the masked view, revealed view, nested list and budget usage
+ * of the old and new implementations over the test corpus, every prefix of
+ * it and a large set of random shell-like strings.
  */
 const MASK = "x";
 const MAX_NESTING_DEPTH = 8;
-const MAX_SCAN_DEPTH = 64;
-const OPERATOR_CHARS = new Set([";", "&", "|", "(", ")", "<", ">"]);
-const ANSI_C_ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r" };
 
-type Mode = "top" | "paren" | "arith";
-type QuoteState = "none" | "double" | "single" | "ansiC";
-
-interface ScanContext {
-  chars: string[];
+interface Views {
+  /** Masked view: every quoted span, comment and heredoc body hidden. */
   out: string[];
+  /** Revealed view: quote delimiters removed, comments and heredoc bodies hidden. */
   rev: string[];
 }
 
-interface PendingHeredoc {
-  delim: string;
-  stripTabs: boolean;
-  expand: boolean;
-}
-
-function isBlank(ch: string | undefined): boolean {
-  return ch === " " || ch === "\t";
-}
-
-function isWordBreak(ch: string | undefined): boolean {
-  return ch === undefined || isBlank(ch) || ch === "\n" || OPERATOR_CHARS.has(ch);
-}
-
-function maskRange(out: string[], from: number, to: number, keepNewlines: boolean): void {
+function maskRange(view: string[], from: number, to: number, keepNewlines: boolean): void {
   for (let k = from; k < to; k++) {
-    if (!(keepNewlines && out[k] === "\n")) {
-      out[k] = MASK;
+    if (!(keepNewlines && view[k] === "\n")) {
+      view[k] = MASK;
     }
   }
 }
 
 /** Hides text bash never runs (comments, heredoc bodies) from both views. */
-function hideRange(ctx: ScanContext, from: number, to: number): void {
-  maskRange(ctx.out, from, to, true);
-  maskRange(ctx.rev, from, to, true);
+function hideRange(views: Views, from: number, to: number): void {
+  maskRange(views.out, from, to, true);
+  maskRange(views.rev, from, to, true);
 }
 
-// Round 8, fix 2: quote removal in the revealed view (see scanRegion below)
+// Round 8, fix 2: quote removal in the revealed view (see renderQuoted below)
 // exposes a quoted span's contents as plain text, including any `;`/`&`/`|`
 // /newline/`(`/`)`/`<`/`>` character the span happens to contain. Such a
 // character was only ever quoted DATA -- bash never treats it as a real
@@ -345,374 +375,101 @@ function hideRange(ctx: ScanContext, from: number, to: number): void {
 const REVEAL_SEPARATOR_NEUTRAL = " ";
 const REVEAL_SEPARATOR_CHARS = new Set([";", "&", "|", "\n", "(", ")", "<", ">"]);
 
-function neutralizeRevealSeparator(ctx: ScanContext, i: number): void {
-  if (REVEAL_SEPARATOR_CHARS.has(ctx.chars[i])) {
-    ctx.rev[i] = REVEAL_SEPARATOR_NEUTRAL;
+/**
+ * Applies a token's writes to both views. Positions no token writes keep the
+ * original character. Tokens are rendered in stream order and a container's
+ * own writes come before its children's, except that an embedded
+ * substitution inside double quotes masks its whole extent in the masked
+ * view after its children are rendered; this is the order in which the
+ * pre-round-9 scanner wrote the same positions.
+ */
+function renderToken(chars: string[], token: Token, views: Views): void {
+  switch (token.type) {
+    case "comment":
+      hideRange(views, token.start, token.end);
+      return;
+    case "heredoc-body":
+      hideRange(views, token.start, token.end);
+      renderTokens(chars, token.children, views);
+      return;
+    case "quoted":
+      renderQuoted(chars, token, views);
+      return;
+    case "substitution":
+    case "arithmetic":
+      renderTokens(chars, token.children, views);
+      return;
+    case "backtick":
+      if (token.children !== null) {
+        renderTokens(chars, token.children, views);
+      }
+      return;
+    default:
+      return;
   }
 }
 
-function skipBalancedParens(chars: string[], i: number, limit: number): number {
-  let depth = 0;
-  for (; i < limit; i++) {
-    if (chars[i] === "\\") {
-      i++;
-    } else if (chars[i] === "(") {
-      depth++;
-    } else if (chars[i] === ")") {
-      depth--;
-      if (depth === 0) {
-        return i + 1;
-      }
+function renderTokens(chars: string[], tokens: Token[], views: Views): void {
+  for (const token of tokens) {
+    renderToken(chars, token, views);
+  }
+}
+
+function renderQuoted(chars: string[], token: QuotedToken, views: Views): void {
+  const { out, rev } = views;
+  for (let k = token.start; k < token.contentStart; k++) {
+    rev[k] = "";
+  }
+  if (token.terminated) {
+    for (let k = token.contentEnd; k < token.end; k++) {
+      rev[k] = "";
     }
   }
-  return limit;
-}
-
-function readWord(
-  chars: string[],
-  i: number,
-  limit: number,
-  ranges?: Array<[number, number]>,
-): { value: string; end: number; quoted: boolean } {
-  let value = "";
-  let quoted = false;
-  while (i < limit && !isWordBreak(chars[i])) {
-    const ch = chars[i];
-    const next = chars[i + 1];
-    if (ch === "\\") {
-      quoted = true;
-      if (i + 1 < limit && next !== "\n") {
-        value += next;
-      }
-      i += 2;
-    } else if (ch === "'") {
-      quoted = true;
-      i++;
-      const from = i;
-      while (i < limit && chars[i] !== "'") {
-        value += chars[i++];
-      }
-      ranges?.push([from, i]);
-      i++;
-    } else if (ch === "$" && next === "'") {
-      quoted = true;
-      i += 2;
-      const from = i;
-      while (i < limit && chars[i] !== "'") {
-        if (chars[i] === "\\" && i + 1 < limit) {
-          value += ANSI_C_ESCAPES[chars[i + 1]] ?? chars[i + 1];
-          i += 2;
-        } else {
-          value += chars[i++];
+  for (const part of token.parts) {
+    if (part.type === "content") {
+      for (let k = part.start; k < part.end; k++) {
+        out[k] = MASK;
+        if (REVEAL_SEPARATOR_CHARS.has(chars[k])) {
+          rev[k] = REVEAL_SEPARATOR_NEUTRAL;
         }
       }
-      ranges?.push([from, Math.min(i, limit)]);
-      i++;
-    } else if (ch === '"') {
-      quoted = true;
-      i++;
-      const from = i;
-      while (i < limit && chars[i] !== '"') {
-        if (chars[i] === "\\" && i + 1 < limit && '"\\$`\n'.includes(chars[i + 1])) {
-          if (chars[i + 1] !== "\n") {
-            value += chars[i + 1];
-          }
-          i += 2;
-        } else {
-          value += chars[i++];
-        }
-      }
-      ranges?.push([from, Math.min(i, limit)]);
-      i++;
-    } else if (ch === "$" && next === "(") {
-      const end = skipBalancedParens(chars, i + 1, limit);
-      value += chars.slice(i, end).join("");
-      i = end;
-    } else if (ch === "`") {
-      let j = i + 1;
-      while (j < limit && chars[j] !== "`") {
-        j += chars[j] === "\\" ? 2 : 1;
-      }
-      const end = Math.min(j + 1, limit);
-      value += chars.slice(i, end).join("");
-      i = end;
     } else {
-      value += ch;
-      i++;
-    }
-  }
-  return { value, end: Math.min(i, limit), quoted };
-}
-
-function scanArithmetic(
-  ctx: ScanContext,
-  bodyStart: number,
-  limit: number,
-  nested: string[],
-  depth: number,
-): number {
-  const close = scanRegion(ctx, bodyStart, limit, "arith", nested, depth + 1);
-  return close + 1 < limit && ctx.chars[close + 1] === ")" ? close + 1 : close;
-}
-
-/** `i` is at the `$` of `$(`. Returns the index of the closing `)` (or limit). */
-function scanSubstitution(
-  ctx: ScanContext,
-  i: number,
-  limit: number,
-  nested: string[],
-  depth: number,
-): number {
-  if (depth >= MAX_SCAN_DEPTH) {
-    return i + 1;
-  }
-  if (ctx.chars[i + 2] === "(") {
-    return scanArithmetic(ctx, i + 3, limit, nested, depth);
-  }
-  const close = scanRegion(ctx, i + 2, limit, "paren", [], depth + 1);
-  nested.push(ctx.chars.slice(i + 2, close).join(""));
-  return close;
-}
-
-/** `i` is at the opening backtick. Returns the index of the closing one (or limit). */
-function scanBackticks(
-  ctx: ScanContext,
-  i: number,
-  limit: number,
-  nested: string[],
-  maskInner: boolean,
-  depth: number,
-): number {
-  let j = i + 1;
-  while (j < limit && ctx.chars[j] !== "`") {
-    j += ctx.chars[j] === "\\" ? 2 : 1;
-  }
-  const close = Math.min(j, limit);
-  nested.push(ctx.chars.slice(i + 1, close).join("").replace(/\\([\\`$])/g, "$1"));
-  if (!maskInner && depth < MAX_SCAN_DEPTH) {
-    scanRegion(ctx, i + 1, close, "top", [], depth + 1);
-  }
-  return close;
-}
-
-function collectSubstitutions(
-  ctx: ScanContext,
-  from: number,
-  to: number,
-  nested: string[],
-  depth: number,
-): void {
-  for (let i = from; i < to; i++) {
-    const ch = ctx.chars[i];
-    if (ch === "\\") {
-      i++;
-    } else if (ch === "$" && ctx.chars[i + 1] === "(") {
-      i = scanSubstitution(ctx, i, to, nested, depth);
-    } else if (ch === "`") {
-      i = scanBackticks(ctx, i, to, nested, true, depth);
+      renderToken(chars, part, views);
+      maskRange(out, part.start, part.end, false);
     }
   }
 }
 
-/** `p` is the first character after the newline. Returns the first index after the last body. */
-function consumeHeredocBodies(
-  ctx: ScanContext,
-  p: number,
-  limit: number,
-  pending: PendingHeredoc[],
-  nested: string[],
-  depth: number,
-): number {
-  for (const doc of pending) {
-    const bodyStart = p;
-    let bodyEnd = limit;
-    while (p < limit) {
-      let lineEnd = p;
-      while (lineEnd < limit && ctx.chars[lineEnd] !== "\n") {
-        lineEnd++;
-      }
-      let line = ctx.chars.slice(p, lineEnd).join("");
-      if (doc.stripTabs) {
-        line = line.replace(/^\t+/, "");
-      }
-      const isTerminator = line === doc.delim;
-      if (isTerminator) {
-        bodyEnd = p;
-      }
-      hideRange(ctx, p, lineEnd);
-      p = lineEnd < limit ? lineEnd + 1 : limit;
-      if (isTerminator) {
-        break;
-      }
-    }
-    if (doc.expand) {
-      collectSubstitutions(ctx, bodyStart, bodyEnd, nested, depth);
-    }
-  }
-  return p;
+function renderViews(chars: string[], tokens: Token[]): Views {
+  const views: Views = { out: chars.slice(), rev: chars.slice() };
+  renderTokens(chars, tokens, views);
+  return views;
 }
 
 /**
- * Scans chars[start, limit) and masks, in ctx.out, everything bash would not
- * run as part of this command line. In "paren"/"arith" mode it returns the
- * index of the first unmatched `)`; otherwise it returns limit.
+ * Bodies of the substitutions bash executes as part of this command line,
+ * in source order. Only the outermost substitutions are collected: what is
+ * nested inside them is found when their body is itself re-tokenized and
+ * checked one level deeper.
  */
-function scanRegion(
-  ctx: ScanContext,
-  start: number,
-  limit: number,
-  mode: Mode,
-  nested: string[],
-  depth: number,
-): number {
-  const { chars, out, rev } = ctx;
-  const pending: PendingHeredoc[] = [];
-  let state: QuoteState = "none";
-  let wordStart = true;
-  let parenDepth = 0;
-
-  for (let i = start; i < limit; i++) {
-    const ch = chars[i];
-    const next = i + 1 < limit ? chars[i + 1] : undefined;
-
-    if (state === "single") {
-      if (ch === "'") {
-        state = "none";
-        rev[i] = "";
-      } else {
-        out[i] = MASK;
-        neutralizeRevealSeparator(ctx, i);
-      }
-      continue;
+function collectExecuted(tokens: ReadonlyArray<Token | QuotedPart>, into: string[]): void {
+  for (const token of tokens) {
+    switch (token.type) {
+      case "substitution":
+      case "backtick":
+        into.push(token.body);
+        break;
+      case "arithmetic":
+      case "heredoc-body":
+        collectExecuted(token.children, into);
+        break;
+      case "quoted":
+        collectExecuted(token.parts, into);
+        break;
+      default:
+        break;
     }
-
-    if (state === "ansiC" || state === "double") {
-      if (ch === "\\" && next !== undefined) {
-        out[i] = MASK;
-        out[i + 1] = MASK;
-        neutralizeRevealSeparator(ctx, i + 1);
-        i++;
-        continue;
-      }
-      if (state === "ansiC") {
-        if (ch === "'") {
-          state = "none";
-          rev[i] = "";
-        } else {
-          out[i] = MASK;
-          neutralizeRevealSeparator(ctx, i);
-        }
-        continue;
-      }
-      if (ch === '"') {
-        state = "none";
-        rev[i] = "";
-      } else if (ch === "$" && next === "(") {
-        const end = scanSubstitution(ctx, i, limit, nested, depth);
-        maskRange(out, i, Math.min(end + 1, limit), false);
-        i = end;
-      } else if (ch === "`") {
-        const end = scanBackticks(ctx, i, limit, nested, true, depth);
-        maskRange(out, i, Math.min(end + 1, limit), false);
-        i = end;
-      } else {
-        out[i] = MASK;
-        neutralizeRevealSeparator(ctx, i);
-      }
-      continue;
-    }
-
-    if (ch === "\\" && next !== undefined) {
-      if (next !== "\n") {
-        wordStart = false;
-      }
-      i++;
-      continue;
-    }
-
-    if (ch === "\n") {
-      if (pending.length > 0) {
-        i = consumeHeredocBodies(ctx, i + 1, limit, pending, nested, depth) - 1;
-        pending.length = 0;
-      }
-      wordStart = true;
-      continue;
-    }
-
-    if (isBlank(ch)) {
-      wordStart = true;
-      continue;
-    }
-
-    if (ch === "#" && wordStart && mode !== "arith") {
-      let j = i;
-      while (j < limit && chars[j] !== "\n") {
-        j++;
-      }
-      hideRange(ctx, i, j);
-      i = j - 1;
-      continue;
-    }
-
-    if (ch === "'") {
-      state = "single";
-      rev[i] = "";
-    } else if (ch === '"') {
-      state = "double";
-      rev[i] = "";
-    } else if (ch === "$" && next === "'") {
-      state = "ansiC";
-      rev[i] = "";
-      rev[i + 1] = "";
-      i++;
-    } else if (ch === "$" && next === "(") {
-      i = scanSubstitution(ctx, i, limit, nested, depth);
-    } else if (ch === "`") {
-      i = scanBackticks(ctx, i, limit, nested, false, depth);
-    } else if (ch === "(" && next === "(" && wordStart && mode !== "arith" && depth < MAX_SCAN_DEPTH) {
-      i = scanArithmetic(ctx, i + 2, limit, nested, depth);
-    } else if (ch === "<" && next === "<" && mode !== "arith") {
-      if (chars[i + 2] === "<") {
-        i += 2;
-        wordStart = true;
-        continue;
-      }
-      let j = i + 2;
-      const stripTabs = chars[j] === "-";
-      if (stripTabs) {
-        j++;
-      }
-      while (j < limit && isBlank(chars[j])) {
-        j++;
-      }
-      const word = readWord(chars, j, limit);
-      if (word.end > j) {
-        pending.push({ delim: word.value, stripTabs, expand: !word.quoted });
-        i = word.end - 1;
-      } else {
-        i++;
-        wordStart = true;
-        continue;
-      }
-    } else if (mode !== "top" && ch === "(") {
-      parenDepth++;
-      wordStart = true;
-      continue;
-    } else if (mode !== "top" && ch === ")") {
-      if (parenDepth === 0) {
-        return i;
-      }
-      parenDepth--;
-      wordStart = true;
-      continue;
-    } else {
-      wordStart = OPERATOR_CHARS.has(ch);
-      continue;
-    }
-    wordStart = false;
   }
-
-  return limit;
 }
 
 const COMMAND_START = String.raw`(?:^|[\s;&|()\`])(?:[\w.\/-]*\/)?`;
@@ -757,7 +514,7 @@ const MAX_WORK_CHARS = 2_000_000;
 export const BUDGET_EXHAUSTED_MESSAGE =
   "Command blocked: it is too large or too deeply nested for the guardrail scanner to check within its work budget. Split it into smaller commands.";
 
-interface Budget {
+export interface Budget {
   checks: number;
   work: number;
   seen: Map<string, number>;
@@ -895,74 +652,83 @@ const EXTRACTORS: Array<[string, (chars: string[], i: number) => Extraction]> = 
 ];
 
 /**
- * Masks, in the revealed view only, the quoted parts of the word starting at
- * or after `i`. Returns the end of that word, or null if there is none
- * before the next operator, newline or comment.
+ * Adds to `ranges` the quoted parts of the word starting at or after `i`.
+ * Returns the end of that word, or null if there is none before the next
+ * operator, newline or comment.
  */
-function maskQuotedWord(ctx: ScanContext, i: number): number | null {
-  const { chars, rev } = ctx;
+function quotedRangesOfWord(
+  chars: string[],
+  i: number,
+  ranges: Array<[number, number]>,
+): number | null {
   while (i < chars.length && isBlank(chars[i])) {
     i++;
   }
   if (i >= chars.length || isWordBreak(chars[i]) || chars[i] === "#") {
     return null;
   }
-  const ranges: Array<[number, number]> = [];
   const word = readWord(chars, i, chars.length, ranges);
-  for (const [from, to] of ranges) {
-    maskRange(rev, from, to, false);
-  }
   return word.end > i ? word.end : null;
 }
 
-function maskTextSinks(ctx: ScanContext, masked: string, codePointAt: number[]): void {
+/**
+ * Quoted ranges of the arguments of text sinks (round 7, finding G), to be
+ * masked in the revealed view. Sinks are located in the masked view.
+ */
+function textSinkRanges(chars: string[], masked: string, codePointAt: number[]): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
   let walkedUpTo = -1;
   for (const match of masked.matchAll(new RegExp(TEXT_COMMAND, "g"))) {
     let i = codePointAt[match.index + match[0].length];
     if (i < walkedUpTo) {
       continue;
     }
-    for (let end = maskQuotedWord(ctx, i); end !== null; end = maskQuotedWord(ctx, i)) {
+    for (let end = quotedRangesOfWord(chars, i, ranges); end !== null; end = quotedRangesOfWord(chars, i, ranges)) {
       i = end;
     }
     walkedUpTo = i;
   }
   for (const match of masked.matchAll(new RegExp(TEXT_FLAG, "g"))) {
     let i = codePointAt[match.index + match[0].length];
-    if (ctx.chars[i] === "=") {
+    if (chars[i] === "=") {
       i++;
     }
-    maskQuotedWord(ctx, i);
+    quotedRangesOfWord(chars, i, ranges);
   }
+  return ranges;
 }
 
-interface Analysis {
+export interface Analysis {
+  tokens: Token[];
   masked: string;
   revealed: string;
   nested: string[];
   exhausted: boolean;
 }
 
-function analyzeCommand(command: string, budget: Budget): Analysis {
+export function analyzeCommand(command: string, budget: Budget): Analysis {
   const chars = [...command];
-  const ctx: ScanContext = { chars, out: chars.slice(), rev: chars.slice() };
-  const scanned: string[] = [];
-  scanRegion(ctx, 0, chars.length, "top", scanned, 0);
-  const masked = ctx.out.join("");
+  const { tokens } = lexRegion(chars, 0, chars.length, "top", 0);
+  const { out, rev } = renderViews(chars, tokens);
+  const masked = out.join("");
 
   // Regex match indices are UTF-16 offsets; map them to code-point indices.
   const codePointAt: number[] = [];
   let unit = 0;
-  for (let k = 0; k < ctx.out.length; k++) {
+  for (let k = 0; k < out.length; k++) {
     codePointAt[unit] = k;
-    unit += ctx.out[k].length;
+    unit += out[k].length;
   }
-  codePointAt[unit] = ctx.out.length;
+  codePointAt[unit] = out.length;
 
-  maskTextSinks(ctx, masked, codePointAt);
-  const revealed = ctx.rev.join("");
+  for (const [from, to] of textSinkRanges(chars, masked, codePointAt)) {
+    maskRange(rev, from, to, false);
+  }
+  const revealed = rev.join("");
 
-  const nested = new Set(scanned);
+  const executed: string[] = [];
+  collectExecuted(tokens, executed);
+  const nested = new Set(executed);
   let exhausted = false;
   outer: for (const [name, extract] of EXTRACTORS) {
     for (const match of masked.matchAll(new RegExp(name, "g"))) {
@@ -978,8 +744,9 @@ function analyzeCommand(command: string, budget: Budget): Analysis {
     }
   }
 
-  return { masked, revealed, nested: [...nested], exhausted };
+  return { tokens, masked, revealed, nested: [...nested], exhausted };
 }
+
 
 function checkAtDepth(
   rules: RegExp[],
