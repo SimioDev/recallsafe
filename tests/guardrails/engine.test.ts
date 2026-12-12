@@ -1777,6 +1777,132 @@ describe("checkCommand with DEFAULT_RULES", () => {
       expect(checkCommand(DEFAULT_RULES, "az group list")).toBeNull();
     });
   });
+
+  describe("git reset --hard", () => {
+    it("blocks git reset --hard with no target (discards the working tree against HEAD)", () => {
+      expect(checkCommand(DEFAULT_RULES, "git reset --hard")).not.toBeNull();
+    });
+
+    it("blocks git reset --hard against a specific commit", () => {
+      expect(checkCommand(DEFAULT_RULES, "git reset --hard HEAD~3")).not.toBeNull();
+    });
+
+    it("blocks git reset --hard against a remote ref", () => {
+      expect(checkCommand(DEFAULT_RULES, "git reset --hard origin/main")).not.toBeNull();
+    });
+
+    it("passes git reset --soft", () => {
+      expect(checkCommand(DEFAULT_RULES, "git reset --soft HEAD~1")).toBeNull();
+    });
+
+    it("passes git reset --mixed", () => {
+      expect(checkCommand(DEFAULT_RULES, "git reset --mixed HEAD~1")).toBeNull();
+    });
+
+    it("passes a plain git reset with no flags", () => {
+      expect(checkCommand(DEFAULT_RULES, "git reset HEAD file.txt")).toBeNull();
+    });
+  });
+
+  describe("git clean -fd (force-delete untracked files and directories)", () => {
+    it("blocks git clean -fd", () => {
+      expect(checkCommand(DEFAULT_RULES, "git clean -fd")).not.toBeNull();
+    });
+
+    it("blocks git clean -df (reversed letter order)", () => {
+      expect(checkCommand(DEFAULT_RULES, "git clean -df")).not.toBeNull();
+    });
+
+    it("blocks git clean -fdx / -dfx (also removing ignored files)", () => {
+      expect(checkCommand(DEFAULT_RULES, "git clean -fdx")).not.toBeNull();
+      expect(checkCommand(DEFAULT_RULES, "git clean -dfx")).not.toBeNull();
+    });
+
+    it("blocks git clean with -f and -d as separate flags", () => {
+      expect(checkCommand(DEFAULT_RULES, "git clean -f -d")).not.toBeNull();
+      expect(checkCommand(DEFAULT_RULES, "git clean --force -d")).not.toBeNull();
+    });
+
+    it("passes git clean -n (dry run preview)", () => {
+      expect(checkCommand(DEFAULT_RULES, "git clean -n")).toBeNull();
+    });
+
+    it("passes git clean --dry-run", () => {
+      expect(checkCommand(DEFAULT_RULES, "git clean --dry-run")).toBeNull();
+    });
+
+    it("passes git clean -fd when --dry-run is also present in the same statement", () => {
+      expect(checkCommand(DEFAULT_RULES, "git clean --dry-run -fd")).toBeNull();
+    });
+
+    it("passes plain git status", () => {
+      expect(checkCommand(DEFAULT_RULES, "git status")).toBeNull();
+    });
+  });
+
+  describe("git branch -D on a protected branch", () => {
+    it("blocks git branch -D main", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -D main")).not.toBeNull();
+    });
+
+    it("blocks git branch -D master", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -D master")).not.toBeNull();
+    });
+
+    it("blocks git branch -D develop", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -D develop")).not.toBeNull();
+    });
+
+    it("blocks git branch -D release/1.2", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -D release/1.2")).not.toBeNull();
+    });
+
+    it("blocks the lowercase -d plus -f equivalent of -D on a protected branch", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -d -f main")).not.toBeNull();
+      expect(checkCommand(DEFAULT_RULES, "git branch --delete --force main")).not.toBeNull();
+    });
+
+    it("passes git branch -d main (safe delete, refuses on unmerged work)", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -d main")).toBeNull();
+    });
+
+    it("passes git branch -d on any branch name", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -d some-other-branch")).toBeNull();
+    });
+
+    it("passes git branch -D on a feature branch, including one containing a protected name as a substring", () => {
+      expect(checkCommand(DEFAULT_RULES, "git branch -D my-feature-branch")).toBeNull();
+      expect(checkCommand(DEFAULT_RULES, "git branch -D fix-main-typo")).toBeNull();
+      expect(checkCommand(DEFAULT_RULES, "git branch -D feature/main-cleanup")).toBeNull();
+    });
+  });
+
+  describe("git force-push flag-spelling gap (bundled short flags) and protected-name boundary", () => {
+    it("blocks git push -fu / -uf origin main (force bundled with another short flag)", () => {
+      expect(checkCommand(DEFAULT_RULES, "git push -fu origin main")).not.toBeNull();
+      expect(checkCommand(DEFAULT_RULES, "git push -uf origin main")).not.toBeNull();
+    });
+
+    it("blocks git force push to develop and release/* (protected list extended for consistency with git branch -D)", () => {
+      expect(checkCommand(DEFAULT_RULES, "git push --force origin develop")).not.toBeNull();
+      expect(checkCommand(DEFAULT_RULES, "git push --force origin release/1.2")).not.toBeNull();
+    });
+
+    it("still blocks git push --force-with-lease to main", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "git push --force-with-lease origin main"),
+      ).not.toBeNull();
+    });
+
+    it("passes git force push to a branch whose name merely contains a protected name as a substring", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "git push --force origin fix-main-typo"),
+      ).toBeNull();
+      expect(
+        checkCommand(DEFAULT_RULES, "git push --force origin feature/main-cleanup"),
+      ).toBeNull();
+    });
+  });
 });
 
 describe("round 8 post-review fixes", () => {
@@ -1876,6 +2002,20 @@ describe("isWellFormedRules (C2)", () => {
     ).toBe(true);
   });
 
+  it("accepts a rule with a boolean caseSensitive field", () => {
+    expect(
+      isWellFormedRules([{ pattern: "foo", message: "bar", caseSensitive: true }]),
+    ).toBe(true);
+  });
+
+  it("rejects a rule whose caseSensitive field is not a boolean", () => {
+    expect(
+      isWellFormedRules([
+        { pattern: "foo", message: "bar", caseSensitive: "true" as unknown as boolean },
+      ]),
+    ).toBe(false);
+  });
+
   it("rejects a rule list containing a syntactically invalid regex pattern", () => {
     expect(
       isWellFormedRules([
@@ -1883,6 +2023,22 @@ describe("isWellFormedRules (C2)", () => {
         { pattern: "(?<=foo", message: "this one does not compile" },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("Rule.caseSensitive (round 10/11)", () => {
+  it("matches case-insensitively by default, same as before this field existed", () => {
+    const rules: Rule[] = [{ pattern: "\\bfoo\\b", message: "foo blocked" }];
+    expect(checkCommand(rules, "foo")).not.toBeNull();
+    expect(checkCommand(rules, "FOO")).not.toBeNull();
+  });
+
+  it("matches only the exact case written in the pattern when caseSensitive is true", () => {
+    const rules: Rule[] = [
+      { pattern: "\\bfoo\\b", message: "foo blocked", caseSensitive: true },
+    ];
+    expect(checkCommand(rules, "foo")).not.toBeNull();
+    expect(checkCommand(rules, "FOO")).toBeNull();
   });
 });
 

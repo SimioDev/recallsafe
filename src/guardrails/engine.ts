@@ -386,6 +386,25 @@ import { commandNameEnds, textCommandEnds, textFlagEnds, type Surface } from "./
  * every position, assignments and keywords, and the whole set wrapped in
  * `$(...)`, `"$(...)"`, backticks, `bash -c`, `eval`, `ssh host "..."`,
  * `su -c`, heredocs and nesting deep enough to reach the scan depth limit.
+ *
+ * Round 10 (round 11 in the project's own count): `checkCommand` always
+ * compiled every rule's pattern with the `i` flag, with no way for a rule to
+ * opt out. That is correct for almost every rule here (shells and the CLIs
+ * they invoke are themselves case-insensitive about their own command/flag
+ * names in practice, so matching case-insensitively only helps catch more
+ * real invocations). It breaks down for exactly one real distinction: git's
+ * `-D` (force branch delete) versus `-d` (safe delete, refuses on unmerged
+ * work) differ ONLY by letter case, and JavaScript's RegExp has no inline
+ * per-group case toggle (no PCRE-style `(?-i:...)`; confirmed on Node 22,
+ * engines' declared minimum) and no Unicode property escape or character
+ * class that survives the `i` flag's canonicalization -- `\p{Lu}` still
+ * matches `d` under `/iu`. A rule whose pattern spelled out `-D` would, once
+ * compiled case-insensitively, match `-d` too, silently blocking the
+ * explicitly-required-safe `git branch -d` on any branch. Fix: `Rule` gained
+ * an optional `caseSensitive` field; `checkCommand` compiles that rule with
+ * `""` instead of `"i"` when it is set. Every existing rule leaves it unset
+ * and keeps compiling case-insensitively, unchanged. See rules.ts for the
+ * one rule that sets it and why that is the only place that needs it.
  */
 const MASK = "x";
 const MAX_NESTING_DEPTH = 8;
@@ -833,7 +852,11 @@ function checkAtDepth(
 export function checkCommand(rules: Rule[], command: string): string | null {
   const budget: Budget = { checks: 0, work: 0, seen: new Map() };
   return checkAtDepth(
-    rules.map((rule) => new RegExp(rule.pattern, "i")),
+    // Case-insensitive by default (round 10/11: see docstring above), except
+    // a rule that explicitly opts into case-sensitive matching via
+    // `caseSensitive: true` (currently only GIT_BRANCH_FORCE_DELETE_PROTECTED
+    // in rules.ts, which must tell `-D` apart from `-d`).
+    rules.map((rule) => new RegExp(rule.pattern, rule.caseSensitive ? "" : "i")),
     rules.map((rule) => rule.message),
     command,
     0,

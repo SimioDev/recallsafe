@@ -4,6 +4,13 @@ import { load as yamlLoad } from "js-yaml";
 export interface Rule {
   pattern: string;
   message: string;
+  // Opts this one rule out of `checkCommand`'s default case-insensitive
+  // compilation (engine.ts round 10/11 docstring). Only set this when a
+  // real-world distinction actually depends on letter case (git's `-D` vs
+  // `-d`); every other rule here relies on matching case-insensitively to
+  // catch more real invocations, so leave this unset unless you have the
+  // same kind of case-sensitive-by-definition flag.
+  caseSensitive?: boolean;
 }
 
 const KUBECTL_WRITE_VERBS = String.raw`(?:apply|delete|patch|scale|replace|edit|create|annotate|label|taint|cordon|uncordon|drain|rollout\s+(?:restart|undo|pause|resume)|set\s+image)`;
@@ -23,7 +30,51 @@ const KUBECTL_WRITE = String.raw`\bkubectl\b${NOT_DRY_RUN_CLIENT_IN_STATEMENT}(?
 
 const DOCKER_SWARM_WRITE = String.raw`\bdocker\b${NOT_DRY_RUN_CLIENT_IN_STATEMENT}\s+(?:service|stack|node|secret|config)\s+(?:update|rm|remove|create|scale|deploy|promote|demote|rollback)\b`;
 
-const GIT_FORCE_PUSH_MAIN = String.raw`\bgit\s+push\b(?=[^&;|\n]*(?:--force(?:-with-lease)?\b|\s-f\b))(?=[^&;|\n]*\b(?:origin\s+)?(?:main|master)\b)`;
+// Shared across every git rule below that needs "is this flag/word present
+// somewhere in the current statement", scoped the same way `[^&;|\n]` scopes
+// a clause (see the top-of-file comment). Requiring the flag's leading `-`
+// to sit right after the start of the region, whitespace, a statement
+// separator or an opening paren/backtick -- not just "not preceded by
+// another dash" (the `(?<!-)` convention `DOCKER_ALL_FLAG` et al. use above)
+// -- rules out two things that convention misses: the second dash of an
+// unrelated `--long-option` (already handled by `(?<!-)` too), AND an
+// internal hyphen inside a long option's own spelling or its `=value`
+// (`--dry-run`, `--exclude=no-sync`), which `(?<!-)` alone does not rule out
+// because the character immediately before that inner hyphen is a letter,
+// not a dash. Found live while building the `git clean` dry-run exclusion
+// below: without this stricter boundary, `--exclude=no-sync` or even
+// `--dry-run` itself produced a short-flag match for "contains n" starting
+// mid-word, which is harmless for a presence check but, for an EXCLUSION
+// clause specifically, can falsely exempt a genuinely destructive command.
+const GIT_SHORT_FLAG_BOUNDARY = String.raw`(?:^|[\s;&|()<>])`;
+
+// Reused by GIT_FORCE_PUSH_MAIN and GIT_BRANCH_FORCE_DELETE_PROTECTED below
+// so both rules agree on what counts as a protected branch: `main`/`master`
+// (the original force-push list) extended with `develop` and a
+// `release/<name>` pattern, the same convention most git-flow-style
+// branching models protect. `GIT_SHORT_FLAG_BOUNDARY` is reused here, before
+// the name, for the same boundary reasoning as above even though a branch
+// name is not a `-`flag; combined with a required separator/end-of-statement
+// after it, this fixes a real false-positive the original list always had as
+// a bare `\b(?:main|master)\b`: `\b` is just a word/non-word transition, and
+// a hyphen or slash is a non-word character, so `fix-main-typo` and
+// `feature/main-cleanup` both contain a `\b`-delimited "main" segment and
+// were wrongly blocked. An optional `(?:[\w.-]+\/)?` prefix also lets a
+// remote-tracking form (`origin/main`, `upstream/release/1.2`) count, which
+// plain `git branch -D` does not take but `git branch -D -r <ref>` does.
+const GIT_PROTECTED_BRANCH_NAMES = String.raw`(?:main|master|develop|release\/[\w.-]+)`;
+const GIT_PROTECTED_BRANCH_REF = String.raw`${GIT_SHORT_FLAG_BOUNDARY}(?:[\w.-]+\/)?${GIT_PROTECTED_BRANCH_NAMES}(?=[\s;&|()<>]|$)`;
+
+// Force-push flag spellings: `--force`, `--force-with-lease` (with or
+// without a `=<refspec>` value, which a trailing `\b` after "lease" allows),
+// or any short-flag cluster containing `f` (`-f`, `-fu`, `-uf`, ...). The
+// cluster form was a real gap in the original pattern, which only matched a
+// standalone `\s-f\b` token: `git push -fu origin main` and `git push -uf
+// origin main` (force bundled with `-u`/--set-upstream in one cluster, a
+// common real spelling) were not recognised as a force push at all.
+const GIT_PUSH_FORCE_FLAG = String.raw`(?:--force(?:-with-lease)?\b|${GIT_SHORT_FLAG_BOUNDARY}-[a-zA-Z]*f[a-zA-Z]*\b)`;
+
+const GIT_FORCE_PUSH_MAIN = String.raw`\bgit\s+push\b(?=[^&;|\n]*${GIT_PUSH_FORCE_FLAG})(?=[^&;|\n]*${GIT_PROTECTED_BRANCH_REF})`;
 
 // Recursive/force flags, either combined in one token (-rf, -fr, --recursive,
 // --force) or passed as separate tokens (-r ... -f, in either order).
@@ -312,6 +363,63 @@ const AZ_VM_DELETE = String.raw`\baz\b${CLOUD_CLI_FLAG_SKIP}\s+vm\b${CLOUD_CLI_F
 // entire resource group and every resource inside it in one shot.
 const AZ_GROUP_DELETE = String.raw`\baz\b${CLOUD_CLI_FLAG_SKIP}\s+group\b${CLOUD_CLI_FLAG_SKIP}\s+delete\b`;
 
+// Further git destructive-operation coverage, beyond the force-push rule
+// above (last planned round of rule expansion for this project).
+
+// `git reset --hard` unconditionally discards every staged and unstaged
+// change relative to the target commit, with no confirmation prompt of its
+// own and no recovery through normal git commands for uncommitted work
+// (unlike a commit, which the reflog can usually get back). Whether a given
+// invocation would actually lose anything depends on the working tree at
+// the moment it runs, which a static command string can't see -- same
+// reasoning as `rm -rf` above being blocked unconditionally regardless of
+// whether the target happens to hold anything important. So this blocks
+// `git reset --hard` itself, always, rather than trying to infer whether
+// the tree is clean. `--soft` and `--mixed` (the default) never touch the
+// working tree and are left unblocked.
+const GIT_RESET_HARD = String.raw`\bgit\s+reset\b(?=[^&;|\n]*--hard\b)`;
+
+// `git clean` force-deletes untracked files (`-f`/`--force`) and, combined
+// with `-d`, untracked directories too -- in either letter order and with or
+// without `-x` (also remove ignored files): `-fd`, `-df`, `-fdx`, `-dfx`,
+// `-xfd`, `-xdf`, or `-f`/`--force` and `-d` as separate tokens. Neither
+// letter alone is blocked: `-f` without `-d` only removes files, which this
+// rule deliberately leaves out of scope (see the README's known-gaps
+// convention -- the common, highest-blast-radius form asked for here is the
+// files-and-directories combination, not every destructive git-clean
+// invocation). `-n`/`--dry-run` (git's own preview flag, which overrides the
+// others when present, combined or not) is exempted, scoped to the current
+// statement the same way `NOT_DRY_RUN_CLIENT_IN_STATEMENT` scopes kubectl's
+// `--dry-run=client` above. Plain `git status` never matches `git clean` at
+// all and needs no special-casing.
+const GIT_CLEAN_HAS_FORCE = String.raw`(?:--force\b|${GIT_SHORT_FLAG_BOUNDARY}-[a-zA-Z]*f[a-zA-Z]*\b)`;
+const GIT_CLEAN_HAS_DIRS = String.raw`${GIT_SHORT_FLAG_BOUNDARY}-[a-zA-Z]*d[a-zA-Z]*\b`;
+const GIT_CLEAN_HAS_DRY_RUN = String.raw`(?:--dry-run\b|${GIT_SHORT_FLAG_BOUNDARY}-[a-zA-Z]*n[a-zA-Z]*\b)`;
+const GIT_CLEAN_FORCE = String.raw`\bgit\s+clean\b(?![^&;|\n]*${GIT_CLEAN_HAS_DRY_RUN})(?=[^&;|\n]*${GIT_CLEAN_HAS_FORCE})(?=[^&;|\n]*${GIT_CLEAN_HAS_DIRS})`;
+
+// `git branch -D` force-deletes a branch even when it has unmerged work,
+// unlike `-d` (plain delete), which refuses in that case -- git's own
+// built-in safety net for `-d`, which is exactly why `-d` must stay
+// unblocked here (deleting your own throwaway feature branch is common and
+// harmless) while `-D` on a PROTECTED branch name is blocked.
+//
+// `-D` and `-d` differ only by letter case, and `checkCommand` compiles
+// every rule case-insensitively by default (so a pattern spelling `-D`
+// would, once case-folded, also match `-d`). This is the one rule in this
+// file that sets `caseSensitive: true` below to get a real `-D`/`-d`
+// distinction; see the `caseSensitive` field doc on `Rule` and the round
+// 10/11 note in engine.ts's docstring for why that is the only mechanism
+// available. Two lowercase-only equivalents of `-D` are also covered, since
+// neither needs case-sensitivity to detect: `-d` combined with an explicit
+// force flag (`-d -f`, `-d --force`, ...), and the fully spelled-out
+// `--delete --force`. Both are literally `-d --force` under a different
+// spelling, the same destructive action as `-D`.
+const GIT_BRANCH_UPPERCASE_D = String.raw`${GIT_SHORT_FLAG_BOUNDARY}-[A-Za-z]*D[A-Za-z]*\b`;
+const GIT_BRANCH_LOWERCASE_D = String.raw`${GIT_SHORT_FLAG_BOUNDARY}-[a-z]*d[a-z]*\b`;
+const GIT_BRANCH_FORCE_FLAG = String.raw`(?:--force\b|${GIT_SHORT_FLAG_BOUNDARY}-[a-z]*f[a-z]*\b)`;
+const GIT_BRANCH_FORCE_DELETE_SIGNAL = String.raw`(?:${GIT_BRANCH_UPPERCASE_D}|(?=[^&;|\n]*${GIT_BRANCH_LOWERCASE_D})(?=[^&;|\n]*${GIT_BRANCH_FORCE_FLAG})|(?=[^&;|\n]*--delete\b)(?=[^&;|\n]*${GIT_BRANCH_FORCE_FLAG}))`;
+const GIT_BRANCH_FORCE_DELETE_PROTECTED = String.raw`\bgit\s+branch\b(?=[^&;|\n]*${GIT_BRANCH_FORCE_DELETE_SIGNAL})(?=[^&;|\n]*${GIT_PROTECTED_BRANCH_REF})`;
+
 export const DEFAULT_RULES: Rule[] = [
   {
     pattern: KUBECTL_WRITE,
@@ -326,7 +434,7 @@ export const DEFAULT_RULES: Rule[] = [
   {
     pattern: GIT_FORCE_PUSH_MAIN,
     message:
-      "git force-push to main/master blocked: this can overwrite shared history. Push to a feature branch instead, or confirm explicitly.",
+      "git force-push to main/master/develop/release blocked: this can overwrite shared history. Push to a feature branch instead, or confirm explicitly.",
   },
   {
     pattern: RM_RF_ROOT,
@@ -523,6 +631,22 @@ export const DEFAULT_RULES: Rule[] = [
     message:
       "az group delete blocked: this deletes the entire resource group and every resource inside it in one shot. Confirm explicitly before running for real.",
   },
+  {
+    pattern: GIT_RESET_HARD,
+    message:
+      "git reset --hard blocked: this discards every staged and unstaged change with no recovery through normal git commands. Use --soft or --mixed to keep your working tree, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: GIT_CLEAN_FORCE,
+    message:
+      "git clean -fd (or an equivalent force+directories combination) blocked: this permanently deletes untracked files and directories with no way back. Preview first with git clean -n, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: GIT_BRANCH_FORCE_DELETE_PROTECTED,
+    message:
+      "git branch -D (force delete) on a protected branch (main/master/develop/release) blocked: unlike -d, this deletes the branch even with unmerged work, and the lost commits are hard to recover. Use git branch -d for a safe delete, or confirm explicitly before running for real.",
+    caseSensitive: true,
+  },
 ];
 
 export function loadRules(path: string): Rule[] {
@@ -565,6 +689,8 @@ export function isWellFormedRules(value: unknown): value is Rule[] {
         typeof entry === "object" &&
         typeof (entry as Partial<Rule>).pattern === "string" &&
         typeof (entry as Partial<Rule>).message === "string" &&
+        ((entry as Partial<Rule>).caseSensitive === undefined ||
+          typeof (entry as Partial<Rule>).caseSensitive === "boolean") &&
         patternCompiles((entry as Rule).pattern),
     )
   );
