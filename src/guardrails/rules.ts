@@ -87,6 +87,30 @@ const CRITICAL_SERVICE_NAMES = String.raw`(?:sshd|ssh|docker|networking|systemd-
 const SYSTEMCTL_STOP_CRITICAL = String.raw`\bsystemctl\s+(?:stop|disable)\s+${CRITICAL_SERVICE_NAMES}(?=\.service\b|[\s;&|()<>]|$)`;
 const SERVICE_STOP_CRITICAL = String.raw`\bservice\s+${CRITICAL_SERVICE_NAMES}\s+stop\b`;
 
+// Package-manager publish/unpublish/yank operations. Publishing a new
+// version (npm publish, cargo publish, gem push) is a normal, frequent, and
+// intentional dev action, so it is deliberately left unblocked. Pulling an
+// already-published version back (unpublish/yank/delete) is the destructive
+// half: once a real registry has served that version to other installs, the
+// action is at best highly disruptive and at worst (npm's own unpublish
+// policy) effectively permanent, so these are blocked regardless of the
+// flags/arguments around them.
+const NPM_UNPUBLISH = String.raw`\bnpm\s+unpublish\b`;
+
+// `cargo yank --undo` (or `--undo` appearing anywhere later in the same
+// statement, since cargo accepts its flags in any order) puts a version
+// back into the index -- the opposite of destructive -- so it must stay
+// allowed. `[^&;|\n]*--undo\b` scopes that exclusion to the current
+// statement, same convention as NOT_DRY_RUN_CLIENT_IN_STATEMENT above.
+const CARGO_YANK = String.raw`\bcargo\s+yank\b(?![^&;|\n]*--undo\b)`;
+
+const GEM_YANK = String.raw`\bgem\s+yank\b`;
+
+// Both the standalone `nuget` CLI (`nuget delete <id> <version> -Source
+// ...`) and the `dotnet nuget delete <id> <version> --source ...` form are
+// real, commonly used ways to retract a published package from a NuGet feed.
+const NUGET_DELETE = String.raw`\b(?:dotnet\s+)?nuget\s+delete\b`;
+
 export const DEFAULT_RULES: Rule[] = [
   {
     pattern: KUBECTL_WRITE,
@@ -182,6 +206,26 @@ export const DEFAULT_RULES: Rule[] = [
     pattern: SERVICE_STOP_CRITICAL,
     message:
       "service stop on a critical service blocked: this can cut off SSH, networking, Docker or the system's own service manager. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: NPM_UNPUBLISH,
+    message:
+      "npm unpublish blocked: removing a published version is nearly impossible to fully undo and breaks everyone depending on it. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: CARGO_YANK,
+    message:
+      "cargo yank blocked: yanking a published crate version prevents new projects from depending on it and can break existing builds. Confirm explicitly before running for real, or use --undo if you meant to reverse a previous yank.",
+  },
+  {
+    pattern: GEM_YANK,
+    message:
+      "gem yank blocked: removing a published gem version from RubyGems is highly disruptive to anyone depending on it. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: NUGET_DELETE,
+    message:
+      "nuget delete blocked: unlisting/deleting a published package version breaks everyone depending on it. Confirm explicitly before running for real.",
   },
 ];
 

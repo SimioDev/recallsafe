@@ -109,7 +109,11 @@ describe("runStatus", () => {
     // fallback count, not a stale "2" that would claim health while
     // enforcement has actually fallen back.
     expect(output).toContain(`Guardrail rules loaded: ${DEFAULT_RULES.length}`);
-    expect(output).not.toContain("Guardrail rules loaded: 2");
+    // Exact match on "2", not a substring match: as DEFAULT_RULES grows past
+    // 19 entries, "Guardrail rules loaded: 2" is also a substring of the
+    // correct "...loaded: 2<more digits>" fallback count, so the digit must
+    // not be followed by another digit.
+    expect(output).not.toMatch(/Guardrail rules loaded: 2(?!\d)/);
   });
 
   it("skips malformed lines in memory.jsonl without crashing", () => {

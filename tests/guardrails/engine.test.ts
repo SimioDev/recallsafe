@@ -1067,6 +1067,146 @@ describe("checkCommand with DEFAULT_RULES", () => {
       ).toBeNull();
     });
   });
+
+  describe("npm unpublish", () => {
+    it("blocks npm unpublish with a bare package name", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "npm unpublish left-pad"),
+      ).not.toBeNull();
+    });
+
+    it("blocks npm unpublish with a package@version spec", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "npm unpublish left-pad@1.0.0"),
+      ).not.toBeNull();
+    });
+
+    it("blocks npm unpublish --force", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "npm unpublish --force"),
+      ).not.toBeNull();
+    });
+
+    it("blocks npm unpublish with a scoped package and --force", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "npm unpublish @my-org/my-pkg@2.1.0 --force"),
+      ).not.toBeNull();
+    });
+
+    it("passes plain npm publish", () => {
+      expect(checkCommand(DEFAULT_RULES, "npm publish")).toBeNull();
+    });
+
+    it("passes npm publish --access public", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "npm publish --access public"),
+      ).toBeNull();
+    });
+
+    it("passes npm install", () => {
+      expect(checkCommand(DEFAULT_RULES, "npm install")).toBeNull();
+    });
+
+    it("passes npm version", () => {
+      expect(checkCommand(DEFAULT_RULES, "npm version patch")).toBeNull();
+    });
+
+    it("passes npm deprecate (reversible, not blocked)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "npm deprecate left-pad@1.0.0 \"use left-pad2 instead\""),
+      ).toBeNull();
+    });
+  });
+
+  describe("cargo yank", () => {
+    it("blocks cargo yank with --vers", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "cargo yank --vers 1.0.1 my-crate"),
+      ).not.toBeNull();
+    });
+
+    it("blocks cargo yank with a crate@version spec", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "cargo yank my-crate@1.0.1"),
+      ).not.toBeNull();
+    });
+
+    it("blocks a quoted cargo yank crate@version spec", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'cargo yank "my-crate@1.0.1"'),
+      ).not.toBeNull();
+    });
+
+    it("passes cargo yank --undo (un-yanking is not destructive)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "cargo yank --undo --vers 1.0.1 my-crate"),
+      ).toBeNull();
+    });
+
+    it("passes cargo yank --vers ... --undo with --undo trailing", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "cargo yank --vers 1.0.1 my-crate --undo"),
+      ).toBeNull();
+    });
+
+    it("passes plain cargo publish", () => {
+      expect(checkCommand(DEFAULT_RULES, "cargo publish")).toBeNull();
+    });
+  });
+
+  describe("gem yank", () => {
+    it("blocks gem yank with -v", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "gem yank my-gem -v 1.0.1"),
+      ).not.toBeNull();
+    });
+
+    it("blocks gem yank with --version", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "gem yank my-gem --version 1.0.1"),
+      ).not.toBeNull();
+    });
+
+    it("passes plain gem push", () => {
+      expect(checkCommand(DEFAULT_RULES, "gem push my-gem-1.0.1.gem")).toBeNull();
+    });
+
+    it("passes gem build", () => {
+      expect(checkCommand(DEFAULT_RULES, "gem build my-gem.gemspec")).toBeNull();
+    });
+  });
+
+  describe("nuget delete", () => {
+    it("blocks nuget delete with -Source", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "nuget delete MyPackage 1.0.0 -Source https://api.nuget.org/v3/index.json",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("blocks dotnet nuget delete with --source and --api-key", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "dotnet nuget delete MyPackage 1.0.0 --source https://api.nuget.org/v3/index.json --api-key ABC123 --non-interactive",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes nuget push (publishing a new package is normal)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "nuget push MyPackage.1.0.0.nupkg -Source https://api.nuget.org/v3/index.json"),
+      ).toBeNull();
+    });
+
+    it("passes dotnet nuget push", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "dotnet nuget push MyPackage.1.0.0.nupkg --source https://api.nuget.org/v3/index.json"),
+      ).toBeNull();
+    });
+  });
 });
 
 describe("round 8 post-review fixes", () => {
