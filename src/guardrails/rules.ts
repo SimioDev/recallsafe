@@ -242,6 +242,76 @@ const MONGORESTORE_DROP = String.raw`\bmongorestore\b(?=[^&;|\n]*--drop\b)`;
 // DOCKER_RM_ALL_CONTAINERS above does for its own flags.
 const MYSQLADMIN_DROP = String.raw`\bmysqladmin\b(?=[^&;|\n]*\bdrop\b)`;
 
+// Basic AWS/GCP/Azure CLI destructive-operation coverage. Cloud CLIs have
+// enormous surface area (global flags in arbitrary positions, resource
+// identifiers passed a dozen different ways, config files, release tracks,
+// SDKs in every language), so these rules deliberately target only the most
+// common, highest-blast-radius literal invocations, not full coverage.
+//
+// CLOUD_CLI_FLAG_SKIP bounds how many flag/value pairs can sit between two
+// fixed subcommand words, the same bounded-repetition convention
+// KUBECTL_WRITE uses above (capped at 6 so a real invocation is covered
+// without risking runaway regex backtracking on adversarial input). This
+// handles the common case of a global flag landing between the service and
+// the subcommand (`aws ec2 --region us-east-1 terminate-instances ...`), but
+// NOT every shape these CLIs allow. Known gaps, left uncovered on purpose:
+//  - `gcloud alpha compute instances delete` / `gcloud beta ...` (a release
+//    track word between `gcloud` and the subcommand group): a bare word like
+//    `alpha` does not match the flag-skip fragment (it requires a leading
+//    `-`), so this is NOT currently matched by the gcloud rules below;
+//  - config files / profiles that set region, project or behave like a
+//    dry-run (`AWS_CONFIG_FILE`, `--cli-input-json`, `gcloud config set`) are
+//    invisible to a regex entirely;
+//  - resource identifiers read from a file or stdin (`--ids file://ids.txt`)
+//    are not inspected, only literal arguments on the command line;
+//  - `aws s3 rm --recursive`/`s3 sync --delete` do not recognise AWS's own
+//    `--dryrun` flag as an exemption (unlike kubectl's `--dry-run=client`
+//    convention used elsewhere in this file): a dry-run S3 delete is still
+//    blocked, a deliberate false-positive-over-false-negative tradeoff for
+//    this first round rather than silently trusting a flag name.
+const CLOUD_CLI_FLAG_SKIP = String.raw`(?:\s+(?:--?[\w-]+(?:=\S+)?(?:\s+[^\s-]\S*)?)){0,6}`;
+
+// `aws s3 rm` without `--recursive` deletes one named object and is left
+// unblocked; with it, every object under the given prefix is deleted.
+const AWS_S3_RM_RECURSIVE = String.raw`\baws\b${CLOUD_CLI_FLAG_SKIP}\s+s3\b${CLOUD_CLI_FLAG_SKIP}\s+rm\b(?=[^&;|\n]*--recursive\b)`;
+
+// `aws s3 rb --force` deletes every object in the bucket, then the bucket
+// itself. `aws s3 rb` alone (no --force) fails on a non-empty bucket, so it
+// is not a one-shot destructive action the way --force makes it.
+const AWS_S3_RB_FORCE = String.raw`\baws\b${CLOUD_CLI_FLAG_SKIP}\s+s3\b${CLOUD_CLI_FLAG_SKIP}\s+rb\b(?=[^&;|\n]*--force\b)`;
+
+// `aws s3 sync ... --delete` removes from the destination every file not
+// present in the source, which is a real delete-everything-not-matched
+// action, not just an overwrite. Plain `aws s3 sync` (no --delete) only adds
+// and updates files and is left unblocked.
+const AWS_S3_SYNC_DELETE = String.raw`\baws\b${CLOUD_CLI_FLAG_SKIP}\s+s3\b${CLOUD_CLI_FLAG_SKIP}\s+sync\b(?=[^&;|\n]*--delete\b)`;
+
+// `terminate-instances` permanently destroys the instance and its instance
+// store volumes; `stop-instances` (left unblocked) is reversible.
+const AWS_EC2_TERMINATE_INSTANCES = String.raw`\baws\b${CLOUD_CLI_FLAG_SKIP}\s+ec2\b${CLOUD_CLI_FLAG_SKIP}\s+terminate-instances\b`;
+
+// AWS itself requires either --skip-final-snapshot or
+// --final-db-snapshot-identifier on delete-db-instance. The genuinely
+// destructive case is --skip-final-snapshot, which discards the last backup;
+// with --final-db-snapshot-identifier a snapshot is taken first, which is
+// meaningfully safer and is left unblocked.
+const AWS_RDS_DELETE_DB_INSTANCE_SKIP_SNAPSHOT = String.raw`\baws\b${CLOUD_CLI_FLAG_SKIP}\s+rds\b${CLOUD_CLI_FLAG_SKIP}\s+delete-db-instance\b(?=[^&;|\n]*--skip-final-snapshot\b)`;
+
+// Permanently deletes the VM and (unless explicitly kept) its disks;
+// `gcloud compute instances stop` is reversible.
+const GCLOUD_COMPUTE_INSTANCES_DELETE = String.raw`\bgcloud\b${CLOUD_CLI_FLAG_SKIP}\s+compute\b${CLOUD_CLI_FLAG_SKIP}\s+instances\b${CLOUD_CLI_FLAG_SKIP}\s+delete\b`;
+
+// Permanently deletes a Cloud SQL instance and all its databases.
+const GCLOUD_SQL_INSTANCES_DELETE = String.raw`\bgcloud\b${CLOUD_CLI_FLAG_SKIP}\s+sql\b${CLOUD_CLI_FLAG_SKIP}\s+instances\b${CLOUD_CLI_FLAG_SKIP}\s+delete\b`;
+
+// Permanently deletes the VM; `stop`/`deallocate` (reversible) are left
+// unblocked.
+const AZ_VM_DELETE = String.raw`\baz\b${CLOUD_CLI_FLAG_SKIP}\s+vm\b${CLOUD_CLI_FLAG_SKIP}\s+delete\b`;
+
+// One of the highest blast-radius single commands in Azure: deletes the
+// entire resource group and every resource inside it in one shot.
+const AZ_GROUP_DELETE = String.raw`\baz\b${CLOUD_CLI_FLAG_SKIP}\s+group\b${CLOUD_CLI_FLAG_SKIP}\s+delete\b`;
+
 export const DEFAULT_RULES: Rule[] = [
   {
     pattern: KUBECTL_WRITE,
@@ -407,6 +477,51 @@ export const DEFAULT_RULES: Rule[] = [
     pattern: MYSQLADMIN_DROP,
     message:
       "mysqladmin drop blocked: this deletes an entire database with no further confirmation. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: AWS_S3_RM_RECURSIVE,
+    message:
+      "aws s3 rm --recursive blocked: this deletes every object under the given path, not just one. Confirm explicitly before running for real, or drop --recursive to remove a single key.",
+  },
+  {
+    pattern: AWS_S3_RB_FORCE,
+    message:
+      "aws s3 rb --force blocked: this deletes every object in the bucket, then the bucket itself, with no way back. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: AWS_S3_SYNC_DELETE,
+    message:
+      "aws s3 sync --delete blocked: this removes every destination file not present in the source. Confirm explicitly before running for real, or drop --delete to only add and update files.",
+  },
+  {
+    pattern: AWS_EC2_TERMINATE_INSTANCES,
+    message:
+      "aws ec2 terminate-instances blocked: this permanently destroys the instance and its instance store volumes. Use stop-instances if you only need to pause it, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: AWS_RDS_DELETE_DB_INSTANCE_SKIP_SNAPSHOT,
+    message:
+      "aws rds delete-db-instance --skip-final-snapshot blocked: this discards the database with no final backup taken. Use --final-db-snapshot-identifier instead, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: GCLOUD_COMPUTE_INSTANCES_DELETE,
+    message:
+      "gcloud compute instances delete blocked: this permanently destroys the VM. Use stop if you only need to pause it, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: GCLOUD_SQL_INSTANCES_DELETE,
+    message:
+      "gcloud sql instances delete blocked: this permanently destroys the Cloud SQL instance and all its databases. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: AZ_VM_DELETE,
+    message:
+      "az vm delete blocked: this permanently destroys the VM. Use stop or deallocate if you only need to pause it, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: AZ_GROUP_DELETE,
+    message:
+      "az group delete blocked: this deletes the entire resource group and every resource inside it in one shot. Confirm explicitly before running for real.",
   },
 ];
 

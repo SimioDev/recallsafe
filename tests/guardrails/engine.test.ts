@@ -1551,6 +1551,232 @@ describe("checkCommand with DEFAULT_RULES", () => {
       expect(checkCommand(DEFAULT_RULES, "mysqladmin create mydb")).toBeNull();
     });
   });
+
+  describe("aws s3 rm --recursive / s3 rb --force / s3 sync --delete", () => {
+    it("blocks aws s3 rm --recursive on a bucket prefix", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws s3 rm s3://my-bucket/path --recursive"),
+      ).not.toBeNull();
+    });
+
+    it("blocks aws s3 rm --recursive with the flag before the target", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws s3 rm --recursive s3://my-bucket/"),
+      ).not.toBeNull();
+    });
+
+    it("blocks aws s3 rm --recursive with a global flag between aws and s3", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "aws --region us-east-1 s3 rm s3://my-bucket/path --recursive",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("blocks aws s3 rb --force on a bucket", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws s3 rb s3://my-bucket --force"),
+      ).not.toBeNull();
+    });
+
+    it("blocks aws s3 sync --delete", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws s3 sync . s3://my-bucket/path --delete"),
+      ).not.toBeNull();
+    });
+
+    it("passes aws s3 rm on a single key (non-recursive)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws s3 rm s3://my-bucket/path/file.txt"),
+      ).toBeNull();
+    });
+
+    it("passes aws s3 ls", () => {
+      expect(checkCommand(DEFAULT_RULES, "aws s3 ls s3://my-bucket")).toBeNull();
+    });
+
+    it("passes aws s3 cp", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws s3 cp file.txt s3://my-bucket/file.txt"),
+      ).toBeNull();
+    });
+
+    it("passes aws s3 sync without --delete", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws s3 sync . s3://my-bucket/path"),
+      ).toBeNull();
+    });
+
+    it("passes aws s3 rb without --force", () => {
+      expect(checkCommand(DEFAULT_RULES, "aws s3 rb s3://my-bucket")).toBeNull();
+    });
+  });
+
+  describe("aws ec2 terminate-instances", () => {
+    it("blocks aws ec2 terminate-instances", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws ec2 terminate-instances --instance-ids i-0123456789"),
+      ).not.toBeNull();
+    });
+
+    it("blocks aws ec2 terminate-instances with a global flag between ec2 and the subcommand", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "aws ec2 --region us-east-1 terminate-instances --instance-ids i-0123456789",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes aws ec2 stop-instances (reversible)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "aws ec2 stop-instances --instance-ids i-0123456789"),
+      ).toBeNull();
+    });
+
+    it("passes aws ec2 describe-instances", () => {
+      expect(checkCommand(DEFAULT_RULES, "aws ec2 describe-instances")).toBeNull();
+    });
+  });
+
+  describe("aws rds delete-db-instance --skip-final-snapshot", () => {
+    it("blocks aws rds delete-db-instance with --skip-final-snapshot", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "aws rds delete-db-instance --db-instance-identifier mydb --skip-final-snapshot",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("blocks aws rds delete-db-instance with --skip-final-snapshot before the identifier", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "aws rds delete-db-instance --skip-final-snapshot --db-instance-identifier mydb",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes aws rds delete-db-instance with --final-db-snapshot-identifier (a snapshot is taken first)", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "aws rds delete-db-instance --db-instance-identifier mydb --final-db-snapshot-identifier mydb-final",
+        ),
+      ).toBeNull();
+    });
+
+    it("passes aws rds describe-db-instances", () => {
+      expect(checkCommand(DEFAULT_RULES, "aws rds describe-db-instances")).toBeNull();
+    });
+  });
+
+  describe("gcloud compute instances delete", () => {
+    it("blocks gcloud compute instances delete", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "gcloud compute instances delete my-instance"),
+      ).not.toBeNull();
+    });
+
+    it("blocks gcloud compute instances delete with a global flag before compute", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "gcloud --project my-project compute instances delete my-instance --zone=us-central1-a",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes gcloud compute instances stop (reversible)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "gcloud compute instances stop my-instance"),
+      ).toBeNull();
+    });
+
+    it("passes gcloud compute instances list", () => {
+      expect(checkCommand(DEFAULT_RULES, "gcloud compute instances list")).toBeNull();
+    });
+  });
+
+  describe("gcloud sql instances delete", () => {
+    it("blocks gcloud sql instances delete", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "gcloud sql instances delete my-instance"),
+      ).not.toBeNull();
+    });
+
+    it("passes gcloud sql instances describe", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "gcloud sql instances describe my-instance"),
+      ).toBeNull();
+    });
+
+    it("passes gcloud sql instances list", () => {
+      expect(checkCommand(DEFAULT_RULES, "gcloud sql instances list")).toBeNull();
+    });
+  });
+
+  describe("az vm delete", () => {
+    it("blocks az vm delete", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "az vm delete --resource-group RG --name my-vm"),
+      ).not.toBeNull();
+    });
+
+    it("blocks az vm delete --yes", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "az vm delete --resource-group RG --name my-vm --yes",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes az vm stop", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "az vm stop --resource-group RG --name my-vm"),
+      ).toBeNull();
+    });
+
+    it("passes az vm deallocate", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "az vm deallocate --resource-group RG --name my-vm"),
+      ).toBeNull();
+    });
+
+    it("passes az vm show", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "az vm show --resource-group RG --name my-vm"),
+      ).toBeNull();
+    });
+  });
+
+  describe("az group delete", () => {
+    it("blocks az group delete", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "az group delete --name my-rg --yes"),
+      ).not.toBeNull();
+    });
+
+    it("blocks az group delete with a global flag before group", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "az --subscription my-sub group delete --name my-rg --yes",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes az group show", () => {
+      expect(checkCommand(DEFAULT_RULES, "az group show --name my-rg")).toBeNull();
+    });
+
+    it("passes az group list", () => {
+      expect(checkCommand(DEFAULT_RULES, "az group list")).toBeNull();
+    });
+  });
 });
 
 describe("round 8 post-review fixes", () => {
