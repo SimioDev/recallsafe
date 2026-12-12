@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-11-28T01:24:31.560Z",
+  "generatedAt": "2026-12-12T22:36:47.280Z",
   "hookOverhead": {
     "iterations": 1000,
-    "medianMs": 0.007411999999995089,
-    "p95Ms": 0.0177890000000005
+    "medianMs": 0.06573800000001029,
+    "p95Ms": 0.14240000000000919
   },
   "guardrailCoverage": {
-    "destructiveSampleCount": 15,
-    "safeSampleCount": 15,
-    "blockedCount": 15,
+    "destructiveSampleCount": 59,
+    "safeSampleCount": 53,
+    "blockedCount": 59,
     "falsePositiveCount": 0,
-    "total": 30
+    "total": 112
   }
 }
