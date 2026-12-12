@@ -42,6 +42,51 @@ const TERRAFORM_DESTROY = String.raw`\bterraform\s+destroy\b`;
 
 const DROP_TABLE_OR_DATABASE = String.raw`\bDROP\s+(?:TABLE|DATABASE)\b`;
 
+// `of=` target is read directly off the revealed view (quote delimiters are
+// already stripped there), so the pattern itself never needs to account for
+// quoting. Known-safe pseudo-devices (/dev/null, /dev/zero, ...) are excluded
+// so a benign discard/benchmark target is not blocked.
+const DD_TO_BLOCK_DEVICE = String.raw`\bdd\b[^&;|\n]*\sof=\/dev\/(?!null\b|zero\b|stdout\b|stderr\b|stdin\b|random\b|urandom\b|full\b)\S+`;
+
+const MKFS_DEVICE = String.raw`\bmkfs(?:\.[\w]+)?\b(?=[^&;|\n]*\s\/dev\/)`;
+
+const PARTED_WRITE_SUBCOMMANDS = String.raw`(?:mklabel|mkpart|rm|mkfs|resizepart|rescue|move|name)`;
+const PARTED_WRITE = String.raw`\bparted\b(?=[^&;|\n]*\/dev\/)(?=[^&;|\n]*\b${PARTED_WRITE_SUBCOMMANDS}\b)`;
+
+const SGDISK_WRITE_FLAGS = String.raw`(?:--zap-all\b|--zap\b|-Z\b|--clear\b|-o\b|--delete\b|--new\b|-n\b|-g\b|--mbrtogpt\b)`;
+const SGDISK_WRITE = String.raw`\b(?:sgdisk|gdisk)\b[^&;|\n]*${SGDISK_WRITE_FLAGS}`;
+
+const CHMOD_777 = String.raw`\bchmod\b(?=[^&;|\n]*\s0?777\b)`;
+
+const RECURSIVE_FLAG_UPPER_R = String.raw`(?:-[a-zA-Z]*R[a-zA-Z]*\b|--recursive\b)`;
+const ROOT_ISH_TARGET = String.raw`(?:\/(?:etc|usr|bin|boot|home)\/?\*?|\/|~\/?\*?|\$\{?HOME\}?\/?\*?)`;
+const CHMOD_CHOWN_RECURSIVE_ROOT = String.raw`\b(?:chmod|chown)\b(?=[^&;|\n]*${RECURSIVE_FLAG_UPPER_R})[^&;|\n]*\s${ROOT_ISH_TARGET}(?=[\s;&|()<>]|$)`;
+
+// Matches a path ending in a sensitive credential directory, with or without
+// a further subpath/filename (so both the directory and a specific key/config
+// file inside it are covered): `~/.ssh`, `/home/x/.aws/credentials`, `.kube`...
+const SENSITIVE_DIR_NAMES = String.raw`(?:ssh|aws|kube|gnupg|docker)`;
+const SENSITIVE_PATH_TARGET = String.raw`(?:[~.]|\$\{?HOME\}?)?\/?(?:[\w.-]+\/)*\.${SENSITIVE_DIR_NAMES}\b`;
+const RM_SENSITIVE_PATH = String.raw`\brm\b[^&;|\n]*${SENSITIVE_PATH_TARGET}`;
+// `(?<!>)...(?!>)` excludes `>>` (append), which is not destructive.
+const TRUNCATE_SENSITIVE_PATH = String.raw`(?<!>)>(?!>)\s*${SENSITIVE_PATH_TARGET}`;
+
+const PKILL_BROAD = String.raw`\bpkill\b(?=[^&;|\n]*-(?:9|SIGKILL)\b)(?=[^&;|\n]*-f\s+["']?\.\*?["']?(?:[\s;&|()<>]|$))`;
+
+// Boundary chosen so the process name must stand alone (preceded by the start
+// of the statement or whitespace, not fused into a larger hyphenated token
+// like "my-sshd-wrapper").
+const KILLALL_CRITICAL_PROCESSES = String.raw`(?:systemd|init|sshd)`;
+const KILLALL_CRITICAL = String.raw`\bkillall\b(?=[^&;|\n]*-(?:9|SIGKILL)\b)(?=[^&;|\n]*(?:^|\s)${KILLALL_CRITICAL_PROCESSES}(?=[\s;&|()<>]|$))`;
+
+const KILL_PID1 = String.raw`\bkill\b\s+(?:-9|-SIGKILL|--signal(?:=|\s+)(?:9|KILL|SIGKILL))\s+1\b`;
+
+// Same standalone-token boundary reasoning as KILLALL_CRITICAL: the critical
+// name must not be a substring of a larger custom service/unit name.
+const CRITICAL_SERVICE_NAMES = String.raw`(?:sshd|ssh|docker|networking|systemd-[\w-]+|NetworkManager)`;
+const SYSTEMCTL_STOP_CRITICAL = String.raw`\bsystemctl\s+(?:stop|disable)\s+${CRITICAL_SERVICE_NAMES}(?=\.service\b|[\s;&|()<>]|$)`;
+const SERVICE_STOP_CRITICAL = String.raw`\bservice\s+${CRITICAL_SERVICE_NAMES}\s+stop\b`;
+
 export const DEFAULT_RULES: Rule[] = [
   {
     pattern: KUBECTL_WRITE,
@@ -72,6 +117,71 @@ export const DEFAULT_RULES: Rule[] = [
     pattern: DROP_TABLE_OR_DATABASE,
     message:
       "DROP TABLE/DATABASE blocked: this is irreversible data loss. Confirm explicitly or use a migration tool with a safety check.",
+  },
+  {
+    pattern: DD_TO_BLOCK_DEVICE,
+    message:
+      "dd writing to a raw block device blocked: this can destroy the device's entire contents instantly. Target a regular file path instead, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: MKFS_DEVICE,
+    message:
+      "mkfs on a block device blocked: this formats the device and erases everything on it. Confirm explicitly before running for real, or target a loopback file for testing.",
+  },
+  {
+    pattern: PARTED_WRITE,
+    message:
+      "parted write command blocked: this can repartition or erase a live disk. Use print to inspect first, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: SGDISK_WRITE,
+    message:
+      "sgdisk/gdisk write command blocked: this can wipe or rewrite a disk's partition table. Use -p/--print to inspect first, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: CHMOD_777,
+    message:
+      "chmod 777 blocked: world-writable permissions are almost always a mistake and a security risk. Use the narrowest permissions that work, or confirm explicitly if this is really needed.",
+  },
+  {
+    pattern: CHMOD_CHOWN_RECURSIVE_ROOT,
+    message:
+      "recursive chmod/chown on a system root path blocked: this can change permissions across the entire filesystem. Target a specific subdirectory instead, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: RM_SENSITIVE_PATH,
+    message:
+      "rm targeting a credential directory blocked: this can destroy SSH/AWS/Kubernetes/GPG/Docker keys or config with no way back. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: TRUNCATE_SENSITIVE_PATH,
+    message:
+      "redirect truncating a credential file blocked: this can wipe SSH/AWS/Kubernetes/GPG/Docker keys or config instantly. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: PKILL_BROAD,
+    message:
+      "pkill -9 with an overly broad pattern blocked: this can kill far more processes than intended, including critical ones. Narrow the pattern to the specific process, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: KILLALL_CRITICAL,
+    message:
+      "killall -9 on a critical system process blocked: this can crash the system or cut off remote access. Target the specific process by PID instead, or confirm explicitly before running for real.",
+  },
+  {
+    pattern: KILL_PID1,
+    message:
+      "kill -9 on PID 1 blocked: this kills the container/system's init process and almost always crashes it. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: SYSTEMCTL_STOP_CRITICAL,
+    message:
+      "systemctl stop/disable on a critical service blocked: this can cut off SSH, networking, Docker or the system's own service manager. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: SERVICE_STOP_CRITICAL,
+    message:
+      "service stop on a critical service blocked: this can cut off SSH, networking, Docker or the system's own service manager. Confirm explicitly before running for real.",
   },
 ];
 

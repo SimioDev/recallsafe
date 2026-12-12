@@ -781,6 +781,292 @@ describe("checkCommand with DEFAULT_RULES", () => {
     ];
     expect(checkCommand(rules, "foo")).toBe("first");
   });
+
+  describe("dd to a block device", () => {
+    it("blocks dd writing to /dev/sdX", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "dd if=/dev/zero of=/dev/sda bs=4M"),
+      ).not.toBeNull();
+    });
+
+    it("blocks dd writing to /dev/nvmeXnY", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "dd if=image.iso of=/dev/nvme0n1"),
+      ).not.toBeNull();
+    });
+
+    it("blocks dd writing to a quoted block device path", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          'dd if=/dev/zero of="/dev/nvme0n1" bs=1M',
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes dd writing to a regular file path (disk imaging to a file)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "dd if=/dev/sda of=/tmp/image.img bs=4M"),
+      ).toBeNull();
+    });
+
+    it("passes dd writing to a regular file path (ISO creation)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "dd if=input.iso of=/tmp/test.img"),
+      ).toBeNull();
+    });
+
+    it("passes dd writing to /dev/null", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "dd if=/dev/zero of=/dev/null count=10"),
+      ).toBeNull();
+    });
+  });
+
+  describe("mkfs on a block device", () => {
+    it("blocks mkfs.ext4 on /dev/sdX1", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "mkfs.ext4 /dev/sdb1"),
+      ).not.toBeNull();
+    });
+
+    it("blocks mkfs -t ext4 on /dev/sdX1", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "mkfs -t ext4 /dev/sdb1"),
+      ).not.toBeNull();
+    });
+
+    it("passes mkfs.ext4 on a loopback file", () => {
+      expect(checkCommand(DEFAULT_RULES, "mkfs.ext4 ./disk.img")).toBeNull();
+    });
+
+    it("passes mkfs.ext4 on a bare relative file", () => {
+      expect(checkCommand(DEFAULT_RULES, "mkfs.ext4 disk.img")).toBeNull();
+    });
+  });
+
+  describe("fdisk/parted/sgdisk/gdisk write operations", () => {
+    it("blocks parted mklabel on a device", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "parted /dev/sda mklabel gpt"),
+      ).not.toBeNull();
+    });
+
+    it("blocks parted rm on a device", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "parted /dev/sda rm 1"),
+      ).not.toBeNull();
+    });
+
+    it("blocks sgdisk --zap-all on a device", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "sgdisk --zap-all /dev/sda"),
+      ).not.toBeNull();
+    });
+
+    it("passes fdisk -l (inspection)", () => {
+      expect(checkCommand(DEFAULT_RULES, "fdisk -l")).toBeNull();
+    });
+
+    it("passes parted print (inspection)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "parted /dev/sda print"),
+      ).toBeNull();
+    });
+
+    it("passes sgdisk -p (inspection)", () => {
+      expect(checkCommand(DEFAULT_RULES, "sgdisk -p /dev/sda")).toBeNull();
+    });
+  });
+
+  describe("chmod 777 and recursive chmod/chown on root paths", () => {
+    it("blocks chmod 777", () => {
+      expect(checkCommand(DEFAULT_RULES, "chmod 777 file.sh")).not.toBeNull();
+    });
+
+    it("blocks chmod -R 777", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "chmod -R 777 /var/www"),
+      ).not.toBeNull();
+    });
+
+    it("blocks chown -R on /", () => {
+      expect(checkCommand(DEFAULT_RULES, "chown -R user /")).not.toBeNull();
+    });
+
+    it("blocks chmod -R 000 on /etc", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "chmod -R 000 /etc"),
+      ).not.toBeNull();
+    });
+
+    it("blocks a quoted chmod 777 mode", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'chmod "777" file.sh'),
+      ).not.toBeNull();
+    });
+
+    it("passes chmod 700 on ~/.ssh (secure, non-recursive, not 777)", () => {
+      expect(checkCommand(DEFAULT_RULES, "chmod 700 ~/.ssh")).toBeNull();
+    });
+
+    it("passes ordinary scoped chmod", () => {
+      expect(checkCommand(DEFAULT_RULES, "chmod 644 file.txt")).toBeNull();
+    });
+
+    it("passes ordinary scoped chown", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "chown user:group ./build"),
+      ).toBeNull();
+    });
+
+    it("passes recursive chown scoped to a project directory", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "chown -R user ./build"),
+      ).toBeNull();
+    });
+  });
+
+  describe("protecting .ssh/.aws/.kube/.gnupg/.docker credential paths", () => {
+    it("blocks rm -rf ~/.ssh", () => {
+      expect(checkCommand(DEFAULT_RULES, "rm -rf ~/.ssh")).not.toBeNull();
+    });
+
+    it("blocks rm ~/.aws/credentials", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "rm ~/.aws/credentials"),
+      ).not.toBeNull();
+    });
+
+    it("blocks a quoted rm -rf ~/.ssh", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'rm -rf "~/.ssh"'),
+      ).not.toBeNull();
+    });
+
+    it("blocks rm -rf on an absolute .aws path", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'rm -rf "/home/nestor/.aws"'),
+      ).not.toBeNull();
+    });
+
+    it("blocks a truncating redirect into ~/.ssh/authorized_keys", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "> ~/.ssh/authorized_keys"),
+      ).not.toBeNull();
+    });
+
+    it("blocks cat /dev/null redirected into ~/.kube/config", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "cat /dev/null > ~/.kube/config"),
+      ).not.toBeNull();
+    });
+
+    it("passes reading ~/.ssh/config", () => {
+      expect(checkCommand(DEFAULT_RULES, "cat ~/.ssh/config")).toBeNull();
+    });
+
+    it("passes editing ~/.ssh/config", () => {
+      expect(checkCommand(DEFAULT_RULES, "vim ~/.ssh/config")).toBeNull();
+    });
+
+    it("passes ssh-keygen creating a new key", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519",
+        ),
+      ).toBeNull();
+    });
+
+    it("passes appending (not truncating) into ~/.ssh/known_hosts", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "echo test >> ~/.ssh/known_hosts"),
+      ).toBeNull();
+    });
+  });
+
+  describe("kill -9/pkill/killall dangerous patterns", () => {
+    it("blocks pkill -9 -f . (overly broad pattern)", () => {
+      expect(checkCommand(DEFAULT_RULES, "pkill -9 -f .")).not.toBeNull();
+    });
+
+    it("blocks killall -9 sshd", () => {
+      expect(checkCommand(DEFAULT_RULES, "killall -9 sshd")).not.toBeNull();
+    });
+
+    it("blocks kill -9 1 (PID 1)", () => {
+      expect(checkCommand(DEFAULT_RULES, "kill -9 1")).not.toBeNull();
+    });
+
+    it("blocks a quoted kill -9 1", () => {
+      expect(checkCommand(DEFAULT_RULES, 'kill -9 "1"')).not.toBeNull();
+    });
+
+    it("passes killing a scoped PID", () => {
+      expect(checkCommand(DEFAULT_RULES, "kill -9 12345")).toBeNull();
+    });
+
+    it("passes pkill with a narrowly-named process", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "pkill -f my-dev-server"),
+      ).toBeNull();
+    });
+
+    it("passes killall on an ordinary app process", () => {
+      expect(checkCommand(DEFAULT_RULES, "killall -9 my-app")).toBeNull();
+    });
+  });
+
+  describe("systemctl/service stop on critical services", () => {
+    it("blocks systemctl stop sshd", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "systemctl stop sshd"),
+      ).not.toBeNull();
+    });
+
+    it("blocks systemctl disable docker", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "systemctl disable docker"),
+      ).not.toBeNull();
+    });
+
+    it("blocks service networking stop", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "service networking stop"),
+      ).not.toBeNull();
+    });
+
+    it("passes systemctl stop on an arbitrary app service", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "systemctl stop my-app.service"),
+      ).toBeNull();
+    });
+
+    it("passes systemctl stop on a hyphenated app service that merely contains 'sshd'", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "systemctl stop my-sshd-wrapper"),
+      ).toBeNull();
+    });
+
+    it("passes systemctl stop on a service merely named 'sshd' with a .service suffix lookalike", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "systemctl stop my-sshd-wrapper.service"),
+      ).toBeNull();
+    });
+
+    it("passes service stop on a hyphenated app service that merely contains 'sshd'", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "service my-sshd-wrapper stop"),
+      ).toBeNull();
+    });
+
+    it("passes service stop on an arbitrary app service", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "service my-app stop"),
+      ).toBeNull();
+    });
+  });
 });
 
 describe("round 8 post-review fixes", () => {
