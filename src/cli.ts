@@ -92,7 +92,7 @@ function detailFor(payload: HookPayload): string {
 
 function helpText(): string {
   return [
-    `${pc.bold("recallsafe")} — persistent memory, guardrails, and quota tracking for Claude Code.`,
+    `${pc.bold("recallsafe")}: Bash guardrails, persistent memory, and quota tracking for Claude Code.`,
     "",
     "Commands:",
     "  init         Install RecallSafe hooks into ~/.claude/settings.json",
@@ -101,7 +101,7 @@ function helpText(): string {
     "  --version    Print the installed version",
     "  --help       Show this help message",
     "",
-    "  hook <name>  (internal — invoked by Claude Code itself, not run by hand)",
+    "  hook <name>  (internal, invoked by Claude Code itself, not run by hand)",
   ].join("\n");
 }
 

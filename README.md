@@ -4,27 +4,27 @@
   <img src="assets/logo.png" alt="RecallSafe" width="200">
 </p>
 
-Local-first semantic memory, quota awareness, and Bash guardrails for Claude Code. One install, zero external services: no cloud account, no vault, no server to run.
+Bash guardrails, semantic memory, and quota tracking for Claude Code, all running as local files on your own machine. One install, zero external services: no cloud account, no vault, no server to run, and nothing that stops working the day a vendor decides to paywall it.
 
 ## What it does
 
 RecallSafe stands on three pillars:
 
-1. **Semantic memory across sessions.** When a session ends, RecallSafe embeds what you worked on (locally, with an ONNX model) and stores it as a line of JSON in `~/.recallsafe/memory.jsonl`. When a new session starts in the same working directory, it searches that history by embedding similarity and prints the most relevant past context back into the session.
-2. **Quota / cost awareness.** On `SessionEnd`, RecallSafe reads the session's own transcript file (Claude Code passes its path as `transcript_path` in the hook payload), sums the 4 token-usage fields (input, output, cache-creation, cache-read) across every assistant-turn line in it, and appends the totals to `~/.recallsafe/quota.jsonl`. `recallsafe status` reads that file back and summarizes today/week totals, bucketed by **UTC** day and ISO week. See the note under diagram 3 below for the caveat on this data source.
-3. **Configurable Bash guardrails.** A set of regex rules (kubectl writes, Docker Swarm writes, `git push --force` to main/master, `rm -rf` on a root path, `terraform destroy`, `DROP TABLE/DATABASE`, …) is checked against every Bash command Claude Code is about to run. A match blocks the command with an explanatory message; everything else passes through untouched. Rules live in a real, hand-editable YAML file.
+1. **Configurable Bash guardrails.** A set of regex rules (kubectl writes, Docker Swarm writes, `git push --force` to main/master, `rm -rf` on a root path, `terraform destroy`, `DROP TABLE/DATABASE`, …) is checked against every Bash command Claude Code is about to run. A match blocks the command with an explanatory message; everything else passes through untouched. Rules live in a real, hand-editable YAML file. Claude Code itself has no equivalent of this today; it is RecallSafe's strongest, least-duplicated pillar.
+2. **Semantic memory across sessions.** When a session ends, RecallSafe embeds what you actually worked on (locally, with an ONNX model) and stores it as a line of JSON in `~/.recallsafe/memory.jsonl`. When a new session starts in the same working directory, it searches that history by embedding similarity and prints the most relevant past context back into the session. Claude Code's own built-in memory feature stores notes it writes about corrections and preferences; RecallSafe's memory is a different thing: real semantic recall over the actual content of past sessions, not a running list of stated preferences. Use either, or both; they do not conflict.
+3. **Quota / cost awareness, with a pacing signal Claude Code itself can't give you.** On `SessionEnd`, RecallSafe reads the session's own transcript file (Claude Code passes its path as `transcript_path` in the hook payload), sums the 4 token-usage fields (input, output, cache-creation, cache-read) across every assistant-turn line in it, and appends the totals to `~/.recallsafe/quota.jsonl`. `recallsafe status` reads that file back and reports today/week totals, bucketed by **UTC** day and ISO week, plus (once there's at least one complete prior week of local history) a pacing line: how this week's daily usage rate compares to your own historical average. Claude Code's native `/usage` command and in-session threshold warning are real-time and tied to your actual plan limit; RecallSafe cannot and does not try to match that. What it adds instead is a persistent local history of your own usage over time, something a live-only warning doesn't keep. See the note under diagram 3 below for the caveat on this data source.
 
-Everything is local files under `~/.recallsafe/` plus one hook-registration pass into `~/.claude/settings.json`. No vault, no multi-agent orchestration, no cloud account.
+Everything is local files under `~/.recallsafe/` plus one hook-registration pass into `~/.claude/settings.json`. No vault, no multi-agent orchestration, no cloud account, and nothing phoning home.
 
 ## Quickstart
 
-**Install it globally first — this step is required, not optional:**
+**Install it globally first. This step is required, not optional:**
 
 ```bash
 npm install -g recallsafe
 ```
 
-`npx recallsafe init` alone is **not** sufficient and must not be treated as the complete setup: `npx`'s PATH shim only exists for the duration of the `npx` process itself. Once `init` finishes and `npx` exits, Claude Code's later hook invocations run under the normal shell PATH, where a `recallsafe` that was only ever installed via a transient `npx` run is not found (the hook silently no-ops, forever — see `init`'s own PATH check below). Install globally (or with your package manager's equivalent, e.g. a pinned version in a project devDependency plus a shim on PATH), then run:
+`npx recallsafe init` alone is **not** sufficient and must not be treated as the complete setup: `npx`'s PATH shim only exists for the duration of the `npx` process itself. Once `init` finishes and `npx` exits, Claude Code's later hook invocations run under the normal shell PATH, where a `recallsafe` that was only ever installed via a transient `npx` run is not found (the hook silently no-ops, forever; see `init`'s own PATH check below). Install globally (or with your package manager's equivalent, e.g. a pinned version in a project devDependency plus a shim on PATH), then run:
 
 ```bash
 recallsafe init
@@ -40,7 +40,7 @@ recallsafe --help       # command list
 
 `recallsafe hook <name>` also exists, but it's internal: Claude Code invokes it itself after `init`, and it isn't something you run by hand.
 
-`recallsafe init` checks, after merging the hooks, whether `recallsafe` actually resolves on your real PATH (via `which recallsafe`) and prints a loud warning — without failing the command — if it won't be resolvable for future hook invocations, pointing you back at the global-install step above.
+`recallsafe init` checks, after merging the hooks, whether `recallsafe` actually resolves on your real PATH (via `which recallsafe`) and prints a loud warning, without failing the command, if it won't be resolvable for future hook invocations, pointing you back at the global-install step above.
 
 ## How it works
 
@@ -71,9 +71,9 @@ Each rule is tested against two views of the command and fires if it matches eit
 
 `checkCommand` also pulls out text that bash *does* execute as a nested command and checks it recursively with the same rules: `$(...)`, backticks, the string after `bash -c` / `sh -c`, the arguments of `eval`, command substitutions inside unquoted heredoc bodies, `psql -c`, `mysql -e`, `su -c`, and the remote command of `ssh host '...'`. So `echo "$(rm -rf /)"`, `psql -c "DROP TABLE users"` and `ssh host 'rm -rf /'` are blocked. The total work per command is capped; a command too large or too deeply chained to check within that cap is blocked, not allowed.
 
-A text-sink name (`echo`, `grep`, `sed`, ...) only counts as actually invoked, and masks what follows it, when it is genuinely in command position — at the start of the command, or right after a real `; & | ( ) \` ` separator or a newline, optionally through `sudo`/`xargs`/a `VAR=value` prefix. A sink word that is merely some other command's own argument, as in `rm -rf grep "$HOME"` or `git push --force origin echo "main"`, is not treated as invoked, so the real destructive command right after it is still seen.
+A text-sink name (`echo`, `grep`, `sed`, ...) only counts as actually invoked, and masks what follows it, when it is genuinely in command position: at the start of the command, or right after a real `; & | ( ) \` ` separator or a newline, optionally through `sudo`/`xargs`/a `VAR=value` prefix. A sink word that is merely some other command's own argument, as in `rm -rf grep "$HOME"` or `git push --force origin echo "main"`, is not treated as invoked, so the real destructive command right after it is still seen.
 
-The `rm -rf` root-level rule's target covers `/`, a single top-level path with or without a trailing slash and/or a `*` glob (`/home`, `/home/`, `/usr/`, `/*`), `~`, `~/`, `~/*`, `~/.*`, and `$HOME`/`${HOME}` with or without a trailing slash and/or glob (`$HOME/`, `$HOME/*`). A deeper path (`/usr/local/`, `~/Documents/`, `$HOME/projects/`) is deliberately not matched — only one top-level segment is, same boundary `/home` already had.
+The `rm -rf` root-level rule's target covers `/`, a single top-level path with or without a trailing slash and/or a `*` glob (`/home`, `/home/`, `/usr/`, `/*`), `~`, `~/`, `~/*`, `~/.*`, and `$HOME`/`${HOME}` with or without a trailing slash and/or glob (`$HOME/`, `$HOME/*`). A deeper path (`/usr/local/`, `~/Documents/`, `$HOME/projects/`) is deliberately not matched; only one top-level segment is, same boundary `/home` already had.
 
 #### What the guardrails are not
 
@@ -140,13 +140,13 @@ sequenceDiagram
     Quota-->>Status: todayTokens, weekTokens
 ```
 
-Both halves of this diagram are live: `post-tool-use` buffering → `session-end` finalize for memory, and the `transcript_path` read → `sumTranscriptUsage` → `recordUsage` chain for quota, run in the same `session-end` hook invocation. Each half fails open independently — a transcript-parsing problem never blocks memory finalization or vice versa.
+Both halves of this diagram are live: `post-tool-use` buffering → `session-end` finalize for memory, and the `transcript_path` read → `sumTranscriptUsage` → `recordUsage` chain for quota, run in the same `session-end` hook invocation. Each half fails open independently: a transcript-parsing problem never blocks memory finalization or vice versa.
 
-**Caveat on the data source:** `transcript_path` points at Claude Code's own internal session transcript (one JSON object per line); a real assistant-turn line carries its usage at `line.message.usage` with the 4 field names RecallSafe reads, alongside other fields it ignores. This is the same file-based technique Claude Code's own hook documentation names as the sanctioned way for a `SessionEnd` hook to react to session data, and the same approach community tools like `ccusage` use — but the file's internal line format is not a stable public API and can change between Claude Code versions. `sumTranscriptUsage` is written defensively for this: a missing file, a malformed line, or a line that doesn't carry a usage object in the expected shape all degrade to contributing zero rather than crashing or aborting the sum.
+**Caveat on the data source:** `transcript_path` points at Claude Code's own internal session transcript (one JSON object per line); a real assistant-turn line carries its usage at `line.message.usage` with the 4 field names RecallSafe reads, alongside other fields it ignores. This is the same file-based technique Claude Code's own hook documentation names as the sanctioned way for a `SessionEnd` hook to react to session data, and the same approach community tools like `ccusage` use, but the file's internal line format is not a stable public API and can change between Claude Code versions. `sumTranscriptUsage` is written defensively for this: a missing file, a malformed line, or a line that doesn't carry a usage object in the expected shape all degrade to contributing zero rather than crashing or aborting the sum.
 
-A single assistant turn is written across *several* transcript lines (a thinking block, a text block, one line per `tool_use` block), and every one of those lines carries the SAME cumulative `usage` object for that turn — not an incremental delta. `sumTranscriptUsage` dedupes by `message.id` (the real Anthropic message id, identical across all lines of one turn) so a turn is only counted once instead of 2-3x over.
+A single assistant turn is written across *several* transcript lines (a thinking block, a text block, one line per `tool_use` block), and every one of those lines carries the SAME cumulative `usage` object for that turn, not an incremental delta. `sumTranscriptUsage` dedupes by `message.id` (the real Anthropic message id, identical across all lines of one turn) so a turn is only counted once instead of 2-3x over.
 
-**Known open risk, not yet handled:** `sumTranscriptUsage` re-reads and re-sums the *entire* transcript file from the start every time it runs. If a session is resumed via `--resume` and Claude Code fires `SessionEnd` more than once against the same (growing) transcript file, each firing re-records the full cumulative total as a new, separate `quota.jsonl` entry — which would inflate `recallsafe status`'s today/week totals across entries, even though within any single entry the usage itself is now correctly deduped. This is a session-level accounting question (not within-call double counting) and is out of scope for the current fix; it's called out here rather than silently left wrong.
+**Known open risk, not yet handled:** `sumTranscriptUsage` re-reads and re-sums the *entire* transcript file from the start every time it runs. If a session is resumed via `--resume` and Claude Code fires `SessionEnd` more than once against the same (growing) transcript file, each firing re-records the full cumulative total as a new, separate `quota.jsonl` entry — which would inflate `recallsafe status`'s today/week totals across entries, even though within any single entry the usage itself is now correctly deduped. This is a session-level accounting question (not within-call double counting) and is out of scope for the current fix; it's called out here rather than silently left wrong. The same inflation would skew the pacing line's historical average for the affected week, in the direction of reporting a higher baseline than actually happened.
 
 ## Requirements
 
@@ -170,7 +170,7 @@ A single assistant turn is written across *several* transcript lines (a thinking
 Example `rules.yaml` entry:
 
 ```yaml
-# RecallSafe guardrail rules — edit freely, add comments, see README
+# RecallSafe guardrail rules. Edit freely, add comments, see README
 - pattern: \bterraform\s+destroy\b
   message: >-
     terraform destroy blocked: this can tear down live infrastructure. Run

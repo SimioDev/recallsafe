@@ -103,7 +103,7 @@ export function runInit(
       pc.yellow(
         "Warning: `recallsafe` does not appear to be resolvable on your PATH. " +
           "The hooks just registered into settings.json run `recallsafe hook ...` as a " +
-          "bare command — if that was only installed via a transient `npx recallsafe init`, " +
+          "bare command. If that was only installed via a transient `npx recallsafe init`, " +
           "it will NOT be found once this process exits, and every hook will silently no-op. " +
           "Install it globally first (`npm install -g recallsafe`, or your package manager's " +
           "equivalent) so future invocations can find it.",

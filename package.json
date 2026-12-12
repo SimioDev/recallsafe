@@ -1,7 +1,7 @@
 {
   "name": "recallsafe",
-  "version": "0.1.0",
-  "description": "Persistent memory, guardrails and quota tracking for Claude Code",
+  "version": "0.2.0",
+  "description": "Bash guardrails, persistent memory and quota tracking for Claude Code, fully local",
   "keywords": [
     "claude-code",
     "claude",

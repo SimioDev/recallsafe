@@ -4,7 +4,7 @@ import { dump as yamlDump } from "js-yaml";
 import { DEFAULT_RULES } from "../guardrails/rules.js";
 
 const RULES_FILE_HEADER =
-  "# RecallSafe guardrail rules — edit freely, add comments, see README\n";
+  "# RecallSafe guardrail rules. Edit freely, add comments, see README\n";
 
 export function getRecallSafeDir(): string {
   return join(process.env.HOME ?? "", ".recallsafe");
