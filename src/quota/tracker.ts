@@ -84,6 +84,59 @@ function startOfISOWeekUTC(date: Date): Date {
   return day;
 }
 
+export interface QuotaPacing {
+  weeksOfHistory: number;
+  dailyRateRatio: number;
+}
+
+// Native Claude Code usage warnings (`/usage`, the in-session threshold alert)
+// are real-time and API-backed: they know the actual plan limit. RecallSafe
+// cannot and does not try to match that -- it has no access to the real
+// limit, only to its own local log. What it can do instead, that a live-only
+// warning structurally can't: compare this week's pace against the user's
+// OWN historical average, across however many weeks of local history exist.
+// Returns null rather than a fabricated baseline when there's no complete
+// prior week yet, or when the historical average is zero (nothing to divide
+// by) -- an honest "not enough data" beats an invented number.
+export function getQuotaPacing(path: string, now: Date = new Date()): QuotaPacing | null {
+  const entries = readEntries(path);
+  const currentWeekStart = startOfISOWeekUTC(now).getTime();
+
+  const weekTotals = new Map<number, number>();
+  for (const entry of entries) {
+    const ts = new Date(entry.timestamp).getTime();
+    if (Number.isNaN(ts)) {
+      continue;
+    }
+    const weekStart = startOfISOWeekUTC(new Date(ts)).getTime();
+    weekTotals.set(weekStart, (weekTotals.get(weekStart) ?? 0) + totalTokens(entry));
+  }
+
+  const priorWeekTotals = [...weekTotals.entries()]
+    .filter(([weekStart]) => weekStart < currentWeekStart)
+    .map(([, tokens]) => tokens);
+
+  if (priorWeekTotals.length === 0) {
+    return null;
+  }
+
+  const historicalDailyAvg =
+    priorWeekTotals.reduce((sum, tokens) => sum + tokens, 0) / (priorWeekTotals.length * 7);
+
+  if (historicalDailyAvg <= 0) {
+    return null;
+  }
+
+  const thisWeekTokens = weekTotals.get(currentWeekStart) ?? 0;
+  const daysElapsed = Math.floor((now.getTime() - currentWeekStart) / (24 * 60 * 60 * 1000)) + 1;
+  const thisWeekDailyRate = thisWeekTokens / daysElapsed;
+
+  return {
+    weeksOfHistory: priorWeekTotals.length,
+    dailyRateRatio: thisWeekDailyRate / historicalDailyAvg,
+  };
+}
+
 export function getQuotaSummary(path: string): { todayTokens: number; weekTokens: number } {
   const entries = readEntries(path);
   const now = new Date();

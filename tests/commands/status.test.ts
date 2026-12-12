@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -126,5 +126,31 @@ describe("runStatus", () => {
 
     expect(output).toContain("Memory entries: 1");
     expect(output).toContain("/project");
+  });
+
+  it("includes a pacing line once there's at least one complete prior week of quota history", () => {
+    const quotaPath = join(dir, "quota.jsonl");
+    const priorWeek = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    appendFileSync(
+      quotaPath,
+      `${JSON.stringify({
+        timestamp: priorWeek,
+        input_tokens: 700,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      })}\n`,
+      "utf8",
+    );
+
+    const output = runStatus();
+
+    expect(output).toMatch(/Pacing this week: \d+\.\d+x your usual daily rate \(based on 1 prior week of local history\)/);
+  });
+
+  it("omits the pacing line entirely when there's no prior-week history yet", () => {
+    const output = runStatus();
+
+    expect(output).not.toContain("Pacing this week");
   });
 });

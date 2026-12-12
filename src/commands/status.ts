@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { getRecallSafeDir } from "../config/paths.js";
 import { loadValidatedRules } from "../guardrails/rules.js";
 import type { MemoryEntry } from "../memory/store.js";
-import { getQuotaSummary } from "../quota/tracker.js";
+import { getQuotaPacing, getQuotaSummary } from "../quota/tracker.js";
 
 function readMemoryEntries(path: string): MemoryEntry[] {
   if (!existsSync(path)) {
@@ -38,17 +38,29 @@ export function runStatus(): string {
   const latest = mostRecent(memoryEntries);
 
   const { todayTokens, weekTokens } = getQuotaSummary(join(dir, "quota.jsonl"));
+  const pacing = getQuotaPacing(join(dir, "quota.jsonl"));
   const ruleCount = loadValidatedRules(join(dir, "rules.yaml")).length;
 
   const memoryLine = latest
     ? `Memory entries: ${memoryEntries.length} (most recent: ${latest.timestamp} from ${latest.cwd})`
     : `Memory entries: ${memoryEntries.length} (no entries yet)`;
 
-  return [
+  const lines = [
     "RecallSafe status",
     memoryLine,
     `Quota today (UTC): ${todayTokens} tokens`,
     `Quota this week (UTC): ${weekTokens} tokens`,
-    `Guardrail rules loaded: ${ruleCount}`,
-  ].join("\n");
+  ];
+
+  if (pacing) {
+    const ratio = pacing.dailyRateRatio.toFixed(1);
+    const weekWord = pacing.weeksOfHistory === 1 ? "week" : "weeks";
+    lines.push(
+      `Pacing this week: ${ratio}x your usual daily rate (based on ${pacing.weeksOfHistory} prior ${weekWord} of local history)`,
+    );
+  }
+
+  lines.push(`Guardrail rules loaded: ${ruleCount}`);
+
+  return lines.join("\n");
 }
