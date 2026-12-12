@@ -8,6 +8,7 @@ import {
   type QuotedToken,
   type Token,
 } from "./lexer.js";
+import { commandNameEnds, textCommandEnds, textFlagEnds, type Surface } from "./anchors.js";
 
 /**
  * Quote masking (formerly maskQuotedSpans, then scanRegion; since the last
@@ -325,13 +326,73 @@ import {
  * comparing the masked view, revealed view, nested list and budget usage
  * of the old and new implementations over the test corpus, every prefix of
  * it and a large set of random shell-like strings.
+ *
+ * Round 9 (round 10 in the project's own count): command-position anchoring
+ * moved off regexes over the rendered masked string, no behavior change.
+ * Rounds 5 to 8 found most of their bugs in exactly this code (the eval
+ * recursion blow-up, the `rm -rf /;` boundary, operands hidden by a sink
+ * anchor, the loose sink anchor), so it now sits on the token stream like
+ * the rest before rules are added on top of it.
+ *
+ * 1. `renderViews` no longer writes MASK characters into a copy of the
+ *    command. It sets a `hidden` flag per code point, with the same writes
+ *    in the same order, and the masked string is derived from that map. The
+ *    token walk is now the single source of what the masked view hides.
+ * 2. anchors.ts replaces COMMAND_START, SHELL_NAME, EVAL_NAME, PSQL_NAME,
+ *    MYSQL_NAME, SU_NAME, SSH_NAME, STATEMENT_SEP, TEXT_COMMAND_START,
+ *    TEXT_COMMAND and TEXT_FLAG. Each anchor is an explicit grammar over the
+ *    original characters at positions the token walk left visible, and
+ *    returns code-point offsets, so the UTF-16 offset table is gone and the
+ *    MASK character no longer takes part. To the regexes a hidden run was a
+ *    run of `\w`; no anchor can reach one, because every hidden region
+ *    starts at or right after a character no anchor accepts inside a name
+ *    or flag (a quote delimiter, `#`, a newline) and ends right before one,
+ *    so treating hidden positions as "not text" is exact. EXTRACTORS is now a
+ *    table of name lists, still checked one extractor at a time and every
+ *    site of one before the next, which fixes the order of `nested` and the
+ *    point at which the budget runs out. The text-sink grammar memoizes its
+ *    result per position: an assignment value can span later separators,
+ *    so the regex re-read the same text from every one of them and was
+ *    quadratic (30,000 repetitions of `;A=x A=x` took about 15 s, a quarter
+ *    of the hook timeout; it is now under 0.1 s). None of the anchor work is
+ *    charged to the Budget, as before.
+ * 3. Kept as they were, deliberately, because changing them changes
+ *    behavior (each repro below was checked against the round 8 engine):
+ *    - The anchors use the historical boundary sets, not the lexer's word
+ *      starts. A nested-execution name counts after any JavaScript
+ *      whitespace or `; & | ( )` or backtick, escaped or not, inside a
+ *      heredoc delimiter or right after a closing `)` (`echo\ bash -c y`,
+ *      `a<NBSP>sh -c y`, `cat << bash -c y`, `x)bash -c y` are all sites),
+ *      and not after the lexer operators `<` and `>` (`a<bash -c y` is
+ *      not). Text sinks count after `\n`, including an escaped one, but not
+ *      after `\r`. Moving to the lexer's own word starts is a separate,
+ *      reviewable behavior change.
+ *    - Extracted values and word ends still come from `readWord` over the
+ *      raw characters, not from tokens. `readWord` disagrees with the lexer
+ *      on purpose in cases that change the nested strings and the budget:
+ *      `bash -c "$(echo "x")"` extracts `$(echo x)` (a double-quoted span
+ *      ends at the inner quote) where the token is `$(echo "x")`;
+ *      `` echo `eval foo` bar `` extracts ``foo` bar`` (it runs past the
+ *      closing backtick); `eval a #b c` extracts `a #b c` (no comments);
+ *      `bash -c $(echo ")")` extracts `$(echo "))` (`skipBalancedParens`
+ *      ignores quotes); `eval ((x)) y` extracts nothing. Every extracted
+ *      string is still checked by re-lexing it one level deeper.
+ *
+ * Equivalence was checked against the round 8 engine on the same fields as
+ * round 8 (masked and revealed views, nested list and order, exhaustion,
+ * budget work, `checkCommand` with the default and custom rules), with a
+ * generator aimed at anchors and extraction: names with and without paths,
+ * every boundary character above, escaped and quoted variants, flags in
+ * every position, assignments and keywords, and the whole set wrapped in
+ * `$(...)`, `"$(...)"`, backticks, `bash -c`, `eval`, `ssh host "..."`,
+ * `su -c`, heredocs and nesting deep enough to reach the scan depth limit.
  */
 const MASK = "x";
 const MAX_NESTING_DEPTH = 8;
 
 interface Views {
-  /** Masked view: every quoted span, comment and heredoc body hidden. */
-  out: string[];
+  /** Masked view: 1 where a quoted span, comment or heredoc body hides the character. */
+  hidden: Uint8Array;
   /** Revealed view: quote delimiters removed, comments and heredoc bodies hidden. */
   rev: string[];
 }
@@ -344,9 +405,17 @@ function maskRange(view: string[], from: number, to: number, keepNewlines: boole
   }
 }
 
+function hideMasked(hidden: Uint8Array, chars: string[], from: number, to: number, keepNewlines: boolean): void {
+  for (let k = from; k < to; k++) {
+    if (!(keepNewlines && chars[k] === "\n")) {
+      hidden[k] = 1;
+    }
+  }
+}
+
 /** Hides text bash never runs (comments, heredoc bodies) from both views. */
-function hideRange(views: Views, from: number, to: number): void {
-  maskRange(views.out, from, to, true);
+function hideRange(chars: string[], views: Views, from: number, to: number): void {
+  hideMasked(views.hidden, chars, from, to, true);
   maskRange(views.rev, from, to, true);
 }
 
@@ -386,10 +455,10 @@ const REVEAL_SEPARATOR_CHARS = new Set([";", "&", "|", "\n", "(", ")", "<", ">"]
 function renderToken(chars: string[], token: Token, views: Views): void {
   switch (token.type) {
     case "comment":
-      hideRange(views, token.start, token.end);
+      hideRange(chars, views, token.start, token.end);
       return;
     case "heredoc-body":
-      hideRange(views, token.start, token.end);
+      hideRange(chars, views, token.start, token.end);
       renderTokens(chars, token.children, views);
       return;
     case "quoted":
@@ -416,7 +485,7 @@ function renderTokens(chars: string[], tokens: Token[], views: Views): void {
 }
 
 function renderQuoted(chars: string[], token: QuotedToken, views: Views): void {
-  const { out, rev } = views;
+  const { hidden, rev } = views;
   for (let k = token.start; k < token.contentStart; k++) {
     rev[k] = "";
   }
@@ -428,20 +497,20 @@ function renderQuoted(chars: string[], token: QuotedToken, views: Views): void {
   for (const part of token.parts) {
     if (part.type === "content") {
       for (let k = part.start; k < part.end; k++) {
-        out[k] = MASK;
+        hidden[k] = 1;
         if (REVEAL_SEPARATOR_CHARS.has(chars[k])) {
           rev[k] = REVEAL_SEPARATOR_NEUTRAL;
         }
       }
     } else {
       renderToken(chars, part, views);
-      maskRange(out, part.start, part.end, false);
+      hideMasked(hidden, chars, part.start, part.end, false);
     }
   }
 }
 
 function renderViews(chars: string[], tokens: Token[]): Views {
-  const views: Views = { out: chars.slice(), rev: chars.slice() };
+  const views: Views = { hidden: new Uint8Array(chars.length), rev: chars.slice() };
   renderTokens(chars, tokens, views);
   return views;
 }
@@ -472,42 +541,7 @@ function collectExecuted(tokens: ReadonlyArray<Token | QuotedPart>, into: string
   }
 }
 
-const COMMAND_START = String.raw`(?:^|[\s;&|()\`])(?:[\w.\/-]*\/)?`;
-const SHELL_NAME = String.raw`${COMMAND_START}(?:bash|sh|zsh|dash|ksh|ash)(?=[ \t])`;
-const EVAL_NAME = String.raw`(?:^|[\s;&|()\`])eval(?=[ \t])`;
-const PSQL_NAME = String.raw`${COMMAND_START}psql(?=[ \t])`;
-const MYSQL_NAME = String.raw`${COMMAND_START}(?:mysql|mariadb)(?=[ \t])`;
-const SU_NAME = String.raw`${COMMAND_START}su(?=[ \t])`;
-const SSH_NAME = String.raw`${COMMAND_START}ssh(?=[ \t])`;
 const SSH_OPTIONS_WITH_ARGUMENT = "BbcDEeFIiJLlmOoPpQRSWw";
-
-// Unlike COMMAND_START above -- deliberately loose, because a false match
-// there only feeds a real recursive re-check of the extracted text, so it
-// can only cost extra work, never a missed block -- a TEXT_COMMAND match
-// disables masking of what follows it, so a false match here HIDES a rule's
-// own operand (round 8, fix 1: `rm -rf grep "$HOME"` wrongly read "grep" as
-// an invoked command just because it was preceded by a plain space, the
-// same space that separates any two arguments of the real `rm`). A sink
-// name must only count as a genuine invocation when it is actually in
-// command position: at the very start of the region, or right after a real
-// statement separator (`;`, `&`, `|`, `(`, `)`, a backtick, or a newline),
-// optionally through a `sudo `/`xargs ` prefix, a shell keyword/builtin that
-// introduces a command (`if`/`then`/`else`/`elif`/`do`/`while`/`until`/
-// `time`/`nice`/`command`/`env`/`!`/`{` -- round 8 post-review fix: these
-// are themselves anchored to STATEMENT_SEP, so they cannot fabricate a fake
-// command position the way an arbitrary preceding space could; without them
-// an ordinary `if grep -q "..."; then` or `for f in a b; do echo "..."; done`
-// wrongly tripped a rule), or a simple `VAR=value` assignment -- never after
-// an ordinary space, which just separates an unrelated command's own
-// arguments.
-const STATEMENT_SEP = String.raw`(?:^|[;&|()\`]|\n)`;
-const TEXT_COMMAND_START = String.raw`${STATEMENT_SEP}[ \t]*(?:(?:sudo|xargs|if|then|else|elif|do|while|until|time|nice|command|env|!|\{)[ \t]+)*(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:[\w.\/-]*\/)?`;
-const TEXT_COMMAND = String.raw`${TEXT_COMMAND_START}(?:echo|printf|grep|egrep|fgrep|rg|sed|awk|gawk|mawk|nawk)(?=[ \t])`;
-// `-t`/`--testNamePattern`/`-k`/`--grep` (round 8, optional fix): test
-// runners' own name-filter flags, so re-running RecallSafe's suite with
-// `npm run test -- -t "blocks rm -rf /"` does not trip on its own test
-// titles.
-const TEXT_FLAG = String.raw`(?:^|[ \t])(?:-[a-zA-Z]*m|-t|-k|--message|--title|--body|--grep|--testNamePattern)(?=[ \t=]|["'$])`;
 
 const MAX_CHECKS = 1000;
 const MAX_WORK_CHARS = 2_000_000;
@@ -642,13 +676,23 @@ function sshRemoteCommandAfter(chars: string[], i: number): Extraction {
   return { values: words.length > 0 ? [words.join(" ")] : [], end: i };
 }
 
-const EXTRACTORS: Array<[string, (chars: string[], i: number) => Extraction]> = [
-  [SHELL_NAME, shellCommandStringAfter],
-  [EVAL_NAME, evalArgumentsAfter],
-  [PSQL_NAME, (chars, i) => optionValuesAfter(chars, i, "c", "command")],
-  [MYSQL_NAME, (chars, i) => optionValuesAfter(chars, i, "e", "execute")],
-  [SU_NAME, (chars, i) => optionValuesAfter(chars, i, "c", "command")],
-  [SSH_NAME, sshRemoteCommandAfter],
+interface Extractor {
+  names: readonly string[];
+  /** Whether the name may carry a directory (`/bin/bash`). */
+  allowPath: boolean;
+  extract: (chars: string[], i: number) => Extraction;
+}
+
+// Checked in this order, and every site of one extractor before the next:
+// the order of `nested` and the point at which the budget runs out depend on
+// it.
+const EXTRACTORS: Extractor[] = [
+  { names: ["bash", "sh", "zsh", "dash", "ksh", "ash"], allowPath: true, extract: shellCommandStringAfter },
+  { names: ["eval"], allowPath: false, extract: evalArgumentsAfter },
+  { names: ["psql"], allowPath: true, extract: (chars, i) => optionValuesAfter(chars, i, "c", "command") },
+  { names: ["mysql", "mariadb"], allowPath: true, extract: (chars, i) => optionValuesAfter(chars, i, "e", "execute") },
+  { names: ["su"], allowPath: true, extract: (chars, i) => optionValuesAfter(chars, i, "c", "command") },
+  { names: ["ssh"], allowPath: true, extract: sshRemoteCommandAfter },
 ];
 
 /**
@@ -673,13 +717,14 @@ function quotedRangesOfWord(
 
 /**
  * Quoted ranges of the arguments of text sinks (round 7, finding G), to be
- * masked in the revealed view. Sinks are located in the masked view.
+ * masked in the revealed view. Sinks are located on the visible surface of
+ * the token stream (anchors.ts).
  */
-function textSinkRanges(chars: string[], masked: string, codePointAt: number[]): Array<[number, number]> {
+function textSinkRanges(surface: Surface): Array<[number, number]> {
+  const { chars } = surface;
   const ranges: Array<[number, number]> = [];
   let walkedUpTo = -1;
-  for (const match of masked.matchAll(new RegExp(TEXT_COMMAND, "g"))) {
-    let i = codePointAt[match.index + match[0].length];
+  for (let i of textCommandEnds(surface)) {
     if (i < walkedUpTo) {
       continue;
     }
@@ -688,8 +733,7 @@ function textSinkRanges(chars: string[], masked: string, codePointAt: number[]):
     }
     walkedUpTo = i;
   }
-  for (const match of masked.matchAll(new RegExp(TEXT_FLAG, "g"))) {
-    let i = codePointAt[match.index + match[0].length];
+  for (let i of textFlagEnds(surface)) {
     if (chars[i] === "=") {
       i++;
     }
@@ -706,22 +750,21 @@ export interface Analysis {
   exhausted: boolean;
 }
 
+/** The characters and hidden map the anchors read for `command`. */
+export function surfaceOf(command: string): Surface {
+  const chars = [...command];
+  const { tokens } = lexRegion(chars, 0, chars.length, "top", 0);
+  return { chars, hidden: renderViews(chars, tokens).hidden };
+}
+
 export function analyzeCommand(command: string, budget: Budget): Analysis {
   const chars = [...command];
   const { tokens } = lexRegion(chars, 0, chars.length, "top", 0);
-  const { out, rev } = renderViews(chars, tokens);
-  const masked = out.join("");
+  const { hidden, rev } = renderViews(chars, tokens);
+  const surface: Surface = { chars, hidden };
+  const masked = chars.map((ch, k) => (hidden[k] === 0 ? ch : MASK)).join("");
 
-  // Regex match indices are UTF-16 offsets; map them to code-point indices.
-  const codePointAt: number[] = [];
-  let unit = 0;
-  for (let k = 0; k < out.length; k++) {
-    codePointAt[unit] = k;
-    unit += out[k].length;
-  }
-  codePointAt[unit] = out.length;
-
-  for (const [from, to] of textSinkRanges(chars, masked, codePointAt)) {
+  for (const [from, to] of textSinkRanges(surface)) {
     maskRange(rev, from, to, false);
   }
   const revealed = rev.join("");
@@ -730,9 +773,8 @@ export function analyzeCommand(command: string, budget: Budget): Analysis {
   collectExecuted(tokens, executed);
   const nested = new Set(executed);
   let exhausted = false;
-  outer: for (const [name, extract] of EXTRACTORS) {
-    for (const match of masked.matchAll(new RegExp(name, "g"))) {
-      const start = codePointAt[match.index + match[0].length];
+  outer: for (const { names, allowPath, extract } of EXTRACTORS) {
+    for (const start of commandNameEnds(surface, names, allowPath)) {
       const { values, end } = extract(chars, start);
       if (!spend(budget, end - start)) {
         exhausted = true;
@@ -746,7 +788,6 @@ export function analyzeCommand(command: string, budget: Budget): Analysis {
 
   return { tokens, masked, revealed, nested: [...nested], exhausted };
 }
-
 
 function checkAtDepth(
   rules: RegExp[],
