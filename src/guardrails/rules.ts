@@ -179,6 +179,69 @@ const DOCKER_RMI_ALL_IMAGES = String.raw`\bdocker\s+rmi\b(?=[^&;|\n]*${DOCKER_FO
 // upside, so no rule was added for it.
 const HELM_UNINSTALL = String.raw`\bhelm\s+uninstall\b(?![^&;|\n]*--dry-run\b)`;
 
+// Database-CLI-specific destructive operations, beyond the generic
+// `DROP TABLE`/`DROP DATABASE` SQL rule above: tools whose own CLI has
+// distinct destructive subcommands/flags rather than raw SQL text.
+
+// redis-cli FLUSHALL (wipes every key in every database) and FLUSHDB (wipes
+// every key in the currently selected database). Both take no confirmation
+// of their own and are irreversible. Connection flags before the command
+// name (-h, -p, -a, ...) are skipped with the same bounded-repetition
+// convention as KUBECTL_WRITE above, so the destructive subcommand must
+// still be the first non-flag word redis-cli is actually given to run --
+// `redis-cli SET mykey flushall` (a value, not the subcommand) is
+// unaffected. Checked case-insensitively like every rule here (`checkCommand`
+// compiles patterns with the `i` flag), matching Redis's own case-insensitive
+// command names.
+// Known gap: only the direct-argument form is covered. `echo FLUSHALL |
+// redis-cli` and other piped/stdin forms are not, since recognizing that
+// would require tracing data across a pipe into an unrelated command, the
+// same class of gap as "text piped or redirected into a shell" in the
+// README's known-gaps list.
+const REDIS_FLUSH_SUBCOMMAND = String.raw`(?:flushall|flushdb)`;
+const REDIS_CLI_FLUSH = String.raw`\bredis-cli\b(?:\s+(?:--?[\w-]+(?:=\S+)?(?:\s+[^\s-]\S*)?)){0,10}\s+${REDIS_FLUSH_SUBCOMMAND}\b`;
+
+// MongoDB shell destructive operations passed as a JS string to --eval:
+// `db.dropDatabase()` drops the entire current database, `db.<collection>.
+// drop()` drops a single collection. The --eval argument is always quoted
+// in practice (unquoted parentheses are a subshell to bash), and inside a
+// quoted span the engine's revealed view neutralizes `(`/`)` to a space
+// (engine.ts round 8, finding H, REVEAL_SEPARATOR_CHARS) so a rule's own
+// clause-scoping lookahead can't be fooled by quoted-but-fake separator
+// characters -- so this pattern matches the bare method name with a word
+// boundary rather than requiring a literal `(` after it. That boundary is
+// also what keeps `dropIndex(...)` from matching: `\bdrop\b` requires a
+// non-word character right after "drop", and "Index" immediately following
+// it is still a word character, so there is no boundary there.
+//
+// Known false-negative limitation (documented here per house convention,
+// see the sed/awk text-sink gap in engine.ts and the README's known-gaps
+// list): this is a regex over a JS string argument, not a JS parser, so it
+// is inherently incomplete. It does NOT catch indirection
+// (`db.getSiblingDB("x").dropDatabase()`), bracket/dynamic property access
+// (`db["users"].drop()`, `db[name].drop()`), a variable holding the
+// collection or call built at runtime, string concatenation, or any other
+// form that computes the call instead of spelling it out literally in the
+// --eval argument. A determined or heavily obfuscated script will evade
+// this rule; it only catches the common, literal form.
+const MONGO_SHELL_NAME = String.raw`(?:mongosh|mongo)`;
+const MONGO_DESTRUCTIVE_EVAL_BODY = String.raw`\bdb\s*\.\s*(?:dropDatabase\b|[\w$]+\s*\.\s*drop\b)`;
+const MONGO_SHELL_EVAL_DESTRUCTIVE = String.raw`\b${MONGO_SHELL_NAME}\b(?=[^&;|\n]*--eval\b)(?=[^&;|\n]*${MONGO_DESTRUCTIVE_EVAL_BODY})`;
+
+// `mongorestore --drop` wipes the target collection before restoring into
+// it, unlike a plain `mongorestore` (adds/overwrites documents, left
+// unblocked). `mongodump` is a read-only backup operation and is never
+// destructive, so it is not matched by this pattern at all -- not even as a
+// substring, since the pattern anchors on the full word `mongorestore`.
+const MONGORESTORE_DROP = String.raw`\bmongorestore\b(?=[^&;|\n]*--drop\b)`;
+
+// `mysqladmin drop <dbname>` deletes an entire database with no further
+// confirmation of its own. `status`/`ping`/`create` are unaffected since
+// none of them contain the word "drop", and this stays order-independent
+// with respect to -u/-p credential flags around it the same way
+// DOCKER_RM_ALL_CONTAINERS above does for its own flags.
+const MYSQLADMIN_DROP = String.raw`\bmysqladmin\b(?=[^&;|\n]*\bdrop\b)`;
+
 export const DEFAULT_RULES: Rule[] = [
   {
     pattern: KUBECTL_WRITE,
@@ -324,6 +387,26 @@ export const DEFAULT_RULES: Rule[] = [
     pattern: HELM_UNINSTALL,
     message:
       "helm uninstall blocked: this removes an entire deployed release's resources from the cluster, a bigger blast radius than a single kubectl delete. Confirm explicitly before running for real, or add --dry-run to preview first.",
+  },
+  {
+    pattern: REDIS_CLI_FLUSH,
+    message:
+      "redis-cli FLUSHALL/FLUSHDB blocked: this wipes every key in all databases or the currently selected database, with no way back. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: MONGO_SHELL_EVAL_DESTRUCTIVE,
+    message:
+      "mongosh/mongo --eval dropping a database or collection blocked: this is irreversible data loss. Confirm explicitly before running for real.",
+  },
+  {
+    pattern: MONGORESTORE_DROP,
+    message:
+      "mongorestore --drop blocked: this wipes the target collection before restoring into it. Confirm explicitly before running for real, or omit --drop to merge instead.",
+  },
+  {
+    pattern: MYSQLADMIN_DROP,
+    message:
+      "mysqladmin drop blocked: this deletes an entire database with no further confirmation. Confirm explicitly before running for real.",
   },
 ];
 

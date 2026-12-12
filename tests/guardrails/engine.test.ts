@@ -1397,6 +1397,160 @@ describe("checkCommand with DEFAULT_RULES", () => {
       expect(checkCommand(DEFAULT_RULES, "helm list")).toBeNull();
     });
   });
+
+  describe("redis-cli FLUSHALL / FLUSHDB", () => {
+    it("blocks redis-cli FLUSHALL with no other arguments", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli FLUSHALL")).not.toBeNull();
+    });
+
+    it("blocks redis-cli FLUSHDB with no other arguments", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli FLUSHDB")).not.toBeNull();
+    });
+
+    it("blocks redis-cli flushall (lowercase, Redis commands are case-insensitive)", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli flushall")).not.toBeNull();
+    });
+
+    it("blocks redis-cli FlushAll (mixed case)", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli FlushAll")).not.toBeNull();
+    });
+
+    it("blocks redis-cli with connection flags before FLUSHALL", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "redis-cli -h prod-redis -p 6379 -a secret FLUSHALL"),
+      ).not.toBeNull();
+    });
+
+    it("blocks redis-cli with connection flags before FLUSHDB", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "redis-cli -h localhost -n 1 FLUSHDB"),
+      ).not.toBeNull();
+    });
+
+    it("passes plain redis-cli with no destructive subcommand", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli")).toBeNull();
+    });
+
+    it("passes redis-cli GET key", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli GET mykey")).toBeNull();
+    });
+
+    it("passes redis-cli KEYS *", () => {
+      expect(checkCommand(DEFAULT_RULES, 'redis-cli KEYS "*"')).toBeNull();
+    });
+
+    it("passes redis-cli DBSIZE", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli DBSIZE")).toBeNull();
+    });
+
+    it("passes redis-cli SET on a key literally named flushall (value, not the destructive subcommand)", () => {
+      expect(checkCommand(DEFAULT_RULES, "redis-cli SET mykey flushall")).toBeNull();
+    });
+  });
+
+  describe("mongosh/mongo --eval dropDatabase()/drop()", () => {
+    it("blocks mongosh --eval db.dropDatabase()", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'mongosh --eval "db.dropDatabase()"'),
+      ).not.toBeNull();
+    });
+
+    it("blocks mongo --eval db.dropDatabase()", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'mongo --eval "db.dropDatabase()"'),
+      ).not.toBeNull();
+    });
+
+    it("blocks mongosh --eval db.<collection>.drop()", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'mongosh --eval "db.users.drop()"'),
+      ).not.toBeNull();
+    });
+
+    it("blocks mongo --eval db.<collection>.drop() with a connection string first", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          'mongo "mongodb://localhost/mydb" --eval "db.orders.drop()"',
+        ),
+      ).not.toBeNull();
+    });
+
+    it("blocks mongosh --eval with extra whitespace inside the call", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'mongosh --eval "db .dropDatabase (  )"'),
+      ).not.toBeNull();
+    });
+
+    it("passes mongosh --eval db.users.find()", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, 'mongosh --eval "db.users.find()"'),
+      ).toBeNull();
+    });
+
+    it("passes mongosh --eval db.stats()", () => {
+      expect(checkCommand(DEFAULT_RULES, 'mongosh --eval "db.stats()"')).toBeNull();
+    });
+
+    it("passes mongo --eval db.users.dropIndex('x') (dropping an index, not the collection)", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "mongo --eval \"db.users.dropIndex('x')\""),
+      ).toBeNull();
+    });
+
+    it("passes mongosh with no --eval at all", () => {
+      expect(checkCommand(DEFAULT_RULES, "mongosh --quiet")).toBeNull();
+    });
+  });
+
+  describe("mongorestore --drop", () => {
+    it("blocks mongorestore --drop", () => {
+      expect(checkCommand(DEFAULT_RULES, "mongorestore --drop /backup/mydb")).not.toBeNull();
+    });
+
+    it("blocks mongorestore with --drop among other flags", () => {
+      expect(
+        checkCommand(
+          DEFAULT_RULES,
+          "mongorestore --nsInclude=mydb.* --drop --uri mongodb://localhost",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("passes mongorestore without --drop", () => {
+      expect(checkCommand(DEFAULT_RULES, "mongorestore /backup/mydb")).toBeNull();
+    });
+
+    it("passes mongodump entirely, even with flags that look similar", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "mongodump --db mydb --out /backup"),
+      ).toBeNull();
+    });
+  });
+
+  describe("mysqladmin drop", () => {
+    it("blocks mysqladmin drop <dbname>", () => {
+      expect(checkCommand(DEFAULT_RULES, "mysqladmin drop mydb")).not.toBeNull();
+    });
+
+    it("blocks mysqladmin drop with -u/-p credentials before it", () => {
+      expect(
+        checkCommand(DEFAULT_RULES, "mysqladmin -u root -psecret drop mydb"),
+      ).not.toBeNull();
+    });
+
+    it("passes mysqladmin status", () => {
+      expect(checkCommand(DEFAULT_RULES, "mysqladmin status")).toBeNull();
+    });
+
+    it("passes mysqladmin ping", () => {
+      expect(checkCommand(DEFAULT_RULES, "mysqladmin ping")).toBeNull();
+    });
+
+    it("passes mysqladmin create <dbname>", () => {
+      expect(checkCommand(DEFAULT_RULES, "mysqladmin create mydb")).toBeNull();
+    });
+  });
 });
 
 describe("round 8 post-review fixes", () => {
