@@ -12,7 +12,7 @@ Guardarraíles de Bash, memoria semántica y seguimiento de cuota para Claude Co
 
 RecallSafe se apoya en tres pilares:
 
-1. **Guardarraíles de Bash configurables.** Antes de que Claude Code ejecute un comando Bash, RecallSafe lo revisa contra un conjunto de ~40 reglas en una docena de categorías. Si matchea, bloquea el comando con un mensaje explicando por qué; todo lo demás pasa sin tocarlo. Las reglas viven en un archivo YAML editable a mano, así que agregás lo que tu propia infra necesite.
+1. **Guardarraíles de Bash configurables.** Antes de que Claude Code ejecute un comando Bash, RecallSafe lo revisa contra un conjunto de ~40 reglas en una docena de categorías. Si matchea, bloquea el comando con un mensaje explicando por qué; todo lo demás pasa sin tocarlo. Las reglas viven en un archivo YAML editable a mano, así que agregas lo que tu propia infra necesite.
    - `kubectl`/escrituras en Docker Swarm, `git push --force` a main/master/develop/release, `git reset --hard`, `git clean -fd`, `rm -rf` sobre un path raíz
    - Filesystem/disco (`dd`/`mkfs`/`parted`/`sgdisk` sobre un dispositivo crudo), permisos (`chmod 777`, `chmod`/`chown` recursivo sobre un path raíz del sistema), destrucción de credenciales (`.ssh`/`.aws`/`.kube`/`.gnupg`/`.docker`)
    - Matar procesos (`kill -9`/`pkill`/`killall` sobre algo crítico), gestión de servicios (`systemctl`/`service` stop sobre un servicio crítico)
@@ -21,20 +21,20 @@ RecallSafe se apoya en tres pilares:
    - CLI básico de nube (`aws s3 rm --recursive`/`rb --force`, `aws ec2 terminate-instances`, `aws rds delete-db-instance`, `gcloud compute/sql instances delete`, `az vm delete`, `az group delete`)
 
    Es cobertura sólida del día a día en categorías reales, no un motor de políticas enterprise de 100+ categorías; ver "Lo que los guardarraíles NO son" más abajo para los límites honestos. Claude Code no trae nada equivalente a esto hoy, y combinarlo con la memoria y el seguimiento de cuota de abajo en un solo paquete liviano es la parte genuinamente única.
-2. **Memoria semántica entre sesiones.** Cuando una sesión termina, RecallSafe genera un embedding de en qué trabajaste realmente (local, con un modelo ONNX) y lo guarda como una línea de JSON en `~/.recallsafe/memory.jsonl`. Cuando arranca una sesión nueva en el mismo directorio de trabajo, busca en ese historial por similitud de embedding e imprime de vuelta el contexto pasado más relevante. La memoria nativa de Claude Code guarda notas que escribe sobre correcciones y preferencias; la memoria de RecallSafe es otra cosa: recall semántico real sobre el contenido de sesiones pasadas, no una lista corrida de preferencias declaradas. Usá una, la otra, o las dos; no entran en conflicto.
+2. **Memoria semántica entre sesiones.** Cuando una sesión termina, RecallSafe genera un embedding de en qué trabajaste realmente (local, con un modelo ONNX) y lo guarda como una línea de JSON en `~/.recallsafe/memory.jsonl`. Cuando arranca una sesión nueva en el mismo directorio de trabajo, busca en ese historial por similitud de embedding e imprime de vuelta el contexto pasado más relevante. La memoria nativa de Claude Code guarda notas que escribe sobre correcciones y preferencias; la memoria de RecallSafe es otra cosa: recall semántico real sobre el contenido de sesiones pasadas, no una lista corrida de preferencias declaradas. Usa una, la otra, o las dos; no entran en conflicto.
 3. **Conciencia de cuota/costo, con una señal de ritmo que Claude Code no te puede dar.** En `SessionEnd`, RecallSafe lee el archivo de transcript de la propia sesión, suma el uso de tokens, y agrega los totales a `~/.recallsafe/quota.jsonl`. `recallsafe status` reporta totales de hoy/semana (UTC), y una vez que hay al menos una semana completa de historial previo, una línea de ritmo comparando la tasa diaria de esta semana contra tu propio promedio. El `/usage` nativo de Claude Code es en tiempo real y está atado a tu límite de plan; RecallSafe agrega un historial local persistente en su lugar. Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en inglés) para la salvedad sobre la fuente de datos.
 
 Todo son archivos locales bajo `~/.recallsafe/` más un paso de registro de hooks en `~/.claude/settings.json`. Sin vault, sin orquestación multiagente, sin cuenta en la nube, y nada que llame a casa.
 
 ## Instalación rápida
 
-**Instalalo global primero. Este paso es obligatorio, no opcional:**
+**Instálalo global primero. Este paso es obligatorio, no opcional:**
 
 ```bash
 npm install -g recallsafe
 ```
 
-`npx recallsafe init` solo **no** alcanza y no debe tratarse como instalación completa: el shim de PATH de `npx` solo existe durante el proceso `npx` en sí. Una vez que `init` termina y `npx` sale, las invocaciones de hook posteriores de Claude Code corren bajo el PATH normal de la shell, donde un `recallsafe` instalado solo vía un `npx` transitorio no se encuentra (el hook no hace nada en silencio, para siempre; ver el chequeo de PATH de `init` abajo). Instalalo global (o el equivalente de tu gestor de paquetes, ej. una versión fijada como devDependency de proyecto más un shim en el PATH), y después corré:
+`npx recallsafe init` solo **no** alcanza y no debe tratarse como instalación completa: el shim de PATH de `npx` solo existe durante el proceso `npx` en sí. Una vez que `init` termina y `npx` sale, las invocaciones de hook posteriores de Claude Code corren bajo el PATH normal de la shell, donde un `recallsafe` instalado solo vía un `npx` transitorio no se encuentra (el hook no hace nada en silencio, para siempre; ver el chequeo de PATH de `init` abajo). Instálalo global (o el equivalente de tu gestor de paquetes, ej. una versión fijada como devDependency de proyecto más un shim en el PATH), y después corre:
 
 ```bash
 recallsafe init
@@ -48,21 +48,21 @@ recallsafe rules edit   # abre ~/.recallsafe/rules.yaml en $EDITOR (o imprime su
 recallsafe --help       # lista de comandos
 ```
 
-`recallsafe hook <name>` también existe, pero es interno: Claude Code lo invoca él mismo después de `init`, no es algo que corrás a mano.
+`recallsafe hook <name>` también existe, pero es interno: Claude Code lo invoca él mismo después de `init`, no es algo que corras a mano.
 
 `recallsafe init` chequea, después de mezclar los hooks, si `recallsafe` realmente resuelve en tu PATH real (vía `which recallsafe`) e imprime una advertencia fuerte, sin fallar el comando, si no va a ser resoluble para futuras invocaciones de hook, apuntándote de vuelta al paso de instalación global de arriba.
 
 ## Verlo bloquear algo
 
-Arrancá una sesión nueva de Claude Code (los hooks solo aplican de ahí en adelante) en cualquier directorio, y pedile que corra un comando destructivo, por ejemplo `rm -rf /`. Vas a ver algo como:
+Arranca una sesión nueva de Claude Code (los hooks solo aplican de ahí en adelante) en cualquier directorio, y pídele que corra un comando destructivo, por ejemplo `terraform destroy` (inofensivo probarlo aunque no tengas `terraform` instalado). Vas a ver algo como:
 
 ```
-$ rm -rf /
-rm -rf on a root-level path blocked: this can delete the filesystem. Target a
-specific subdirectory instead.
+$ terraform destroy
+terraform destroy blocked: this can tear down live infrastructure. Run
+terraform plan -destroy first and confirm explicitly.
 ```
 
-El comando nunca corre. Claude Code ve el mensaje de bloqueo y puede explicarlo o probar otro enfoque. Editá `~/.recallsafe/rules.yaml` (o corré `recallsafe rules edit`) para agregar tus propias reglas, con la misma forma `pattern`/`message`.
+El comando nunca corre. Claude Code ve el mensaje de bloqueo y puede explicarlo o probar otro enfoque. Edita `~/.recallsafe/rules.yaml` (o corre `recallsafe rules edit`) para agregar tus propias reglas, con la misma forma `pattern`/`message`.
 
 ## Cómo funciona
 
@@ -74,7 +74,7 @@ El matching de guardarraíles maneja comillas, comentarios, heredocs y ejecució
 
 Los guardarraíles de Bash son una capa heurística de mejor esfuerzo pensada para atajar comandos destructivos *accidentales* tipeados por un agente de IA o un humano descuidado. **No son** un sandbox, **no son** un parser completo de shell, y **no son** una frontera de seguridad contra un actor deliberadamente adversarial que controla el texto del comando. Cualquiera que quiera pasar un comando destructivo por encima de un filtro de regex, puede.
 
-Gaps conocidos y aceptados (lista completa en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): texto redirigido a una shell por pipe (`echo 'rm -rf /' | sh`), armado de argumentos vía `xargs`/`find -exec`, correr un archivo de script externo, indirección de variables (`x=rm; $x -rf /`), formas por pipe/dinámicas de `mongosh`/`redis-cli`, release tracks y invocaciones dirigidas por config de CLIs de nube, y recursión más allá de 8 niveles. Si necesitás una frontera dura, corré el agente en un contenedor, VM, o con credenciales que no puedan hacer el daño de entrada. Tratá los guardarraíles de RecallSafe como cinturón de seguridad, no como candado.
+Gaps conocidos y aceptados (lista completa en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): texto redirigido a una shell por pipe (`echo 'rm -rf /' | sh`), armado de argumentos vía `xargs`/`find -exec`, correr un archivo de script externo, indirección de variables (`x=rm; $x -rf /`), formas por pipe/dinámicas de `mongosh`/`redis-cli`, release tracks y invocaciones dirigidas por config de CLIs de nube, y recursión más allá de 8 niveles. Si necesitas una frontera dura, corre el agente en un contenedor, VM, o con credenciales que no puedan hacer el daño de entrada. Trata los guardarraíles de RecallSafe como cinturón de seguridad, no como candado.
 
 ## Requisitos
 
@@ -91,21 +91,21 @@ Gaps conocidos y aceptados (lista completa en [docs/ARCHITECTURE.md](docs/ARCHIT
 
 | Archivo | Propósito | Notas |
 |---|---|---|
-| `~/.recallsafe/rules.yaml` | Reglas de guardarraíles (pares `pattern` + `message`) | YAML real vía `js-yaml`, creado con un comentario de cabecera en el primer `init`, pensado para editarse a mano: abrilo con `recallsafe rules edit`. Los comentarios se preservan como esperarías de un YAML normal. |
+| `~/.recallsafe/rules.yaml` | Reglas de guardarraíles (pares `pattern` + `message`) | YAML real vía `js-yaml`, creado con un comentario de cabecera en el primer `init`, pensado para editarse a mano: ábrelo con `recallsafe rules edit`. Los comentarios se preservan como esperarías de un YAML normal. |
 | `~/.recallsafe/memory.jsonl` | Un objeto JSON por línea: `{ timestamp, cwd, text, embedding }` | Se agrega al terminar la sesión; lo leen de vuelta `SessionStart` y `recallsafe status`. |
 | `~/.recallsafe/quota.jsonl` | Un objeto JSON por línea: `{ timestamp, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens }` | Lo lee de vuelta `recallsafe status`, agrupado por día/semana UTC. |
 
 Ejemplo de entrada en `rules.yaml`:
 
 ```yaml
-# Reglas de guardarraíles de RecallSafe. Editá libremente, agregá comentarios, ver README
+# Reglas de guardarraíles de RecallSafe. Edita libremente, agrega comentarios, ver README
 - pattern: \bterraform\s+destroy\b
   message: >-
     terraform destroy blocked: this can tear down live infrastructure. Run
     terraform plan -destroy first and confirm explicitly.
 ```
 
-(El campo `message` queda en el idioma en que lo escribas vos; el ejemplo de arriba está en inglés solo porque así vienen las reglas por defecto.)
+(El campo `message` queda en el idioma en que lo escribas; el ejemplo de arriba está en inglés solo porque así vienen las reglas por defecto.)
 
 ## Benchmarks
 
@@ -115,7 +115,7 @@ Del `benchmarks/report.json` committeado (generado `2026-12-12T22:36:47.280Z`):
   > Esto mide **solo el overhead de llamada a función en el mismo proceso** (llamar al handler directamente, en el mismo proceso). **No** mide la latencia real de spawn de subproceso que paga una invocación real de hook de Claude Code por llamada; no lo leas como latencia end-to-end del hook.
 - **Cobertura de guardarraíles**: 59 muestras destructivas, 53 muestras seguras, 112 en total, ampliado desde el original 15/15/30 para también ejercitar cada categoría de regla agregada desde entonces (filesystem/disco, permisos, destrucción de credenciales, matar procesos, gestión de servicios, publicar/despublicar en registros de paquetes, Docker plano + Helm, CLIs de bases de datos, CLI de nube, seguridad de git ampliada), cada una con algunas muestras destructivas y algunas muestras benignas parecidas (ejercitando las propias exenciones de la regla, ej. `--dry-run`, un único target nombrado en vez de "todos los contenedores/imágenes", `--final-db-snapshot-identifier`). **59/59** comandos destructivos bloqueados, **0** falsos positivos en las muestras seguras.
 
-Reproducilo con `npm run bench`.
+Reprodúcelo con `npm run bench`.
 
 ## Desarrollo
 
@@ -123,6 +123,6 @@ Reproducilo con `npm run bench`.
 npm test   # compila y después corre toda la suite de vitest
 ```
 
-## ¿Encontraste un bug o tenés una idea?
+## ¿Encontraste un bug o tienes una idea?
 
-Abrí un [issue](https://github.com/SimioDev/recallsafe/issues): un comando que debería haberse bloqueado y no lo hizo, un falso positivo, o una categoría de regla que necesitás. Ver [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés) para mandar un pull request.
+Abre un [issue](https://github.com/SimioDev/recallsafe/issues): un comando que debería haberse bloqueado y no lo hizo, un falso positivo, o una categoría de regla que necesitas. Ver [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés) para mandar un pull request.

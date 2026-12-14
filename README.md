@@ -54,12 +54,12 @@ recallsafe --help       # command list
 
 ## See it block something
 
-Start a new Claude Code session (hooks only apply going forward) in any directory, and ask it to run a destructive command, for example `rm -rf /`. You'll see something like:
+Start a new Claude Code session (hooks only apply going forward) in any directory, and ask it to run a destructive command, for example `terraform destroy` (harmless to try even if `terraform` isn't installed on your machine). You'll see something like:
 
 ```
-$ rm -rf /
-rm -rf on a root-level path blocked: this can delete the filesystem. Target a
-specific subdirectory instead.
+$ terraform destroy
+terraform destroy blocked: this can tear down live infrastructure. Run
+terraform plan -destroy first and confirm explicitly.
 ```
 
 The command never runs. Claude Code sees the block message and can explain it or try a different approach. Edit `~/.recallsafe/rules.yaml` (or run `recallsafe rules edit`) to add your own rules, in the same `pattern`/`message` shape.

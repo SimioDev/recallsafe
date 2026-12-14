@@ -6,13 +6,13 @@ Use the bug report or feature request template, or open a blank issue if
 neither fits.
 
 If you found a command that should have been blocked and wasn't (or the
-reverse, a safe command that got blocked), include the exact command — that's
+reverse, a safe command that got blocked), include the exact command: that's
 the single most useful thing in a guardrail bug report.
 
 ## Sending a pull request
 
 1. Fork the repo, create a branch.
-2. `npm install`, then `npm test` (builds and runs the full vitest suite) — make sure it's green before and after your change.
+2. `npm install`, then `npm test` (builds and runs the full vitest suite); make sure it's green before and after your change.
 3. If you're adding or changing a guardrail rule in `src/guardrails/rules.ts`,
    add both a test that it blocks the destructive case and a test that it
    does *not* block the closest safe-looking lookalike (e.g. the same command
