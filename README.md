@@ -120,3 +120,7 @@ Reproduce with `npm run bench`.
 ```bash
 npm test   # builds then runs the full vitest suite
 ```
+
+## Found a bug or have an idea?
+
+Open an [issue](https://github.com/SimioDev/recallsafe/issues): a command that should've been blocked and wasn't, a false positive, or a rule category you need. See [CONTRIBUTING.md](CONTRIBUTING.md) for sending a pull request.
