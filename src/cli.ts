@@ -124,7 +124,11 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<void> {
     runInit(settingsPath);
     console.log(
       `${pc.green("RecallSafe initialized.")} Hooks merged into ${settingsPath}, ` +
-        `memory and guardrails ready under ${getRecallSafeDir()}.`,
+        `memory and guardrails ready under ${getRecallSafeDir()}.\n\n` +
+        `Next: start a new Claude Code session (hooks only apply to sessions ` +
+        `started after this). Then try it: ask Claude Code to run ` +
+        `${pc.bold("rm -rf /")} — it should refuse and print the matching rule. ` +
+        `Run ${pc.bold("recallsafe status")} anytime to see rule count, memory, and quota.`,
     );
     return;
   }
