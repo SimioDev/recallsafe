@@ -87,9 +87,9 @@ export const RULES_YAML = RULES_SAMPLE;
 export const copy: Record<Lang, Copy> = {
   en: {
     htmlLang: "en",
-    title: "RecallSafe: stop Claude Code before it breaks something",
+    title: "RecallSafe: stop your coding agent before it breaks something",
     description:
-      "Open-source guardrails for Claude Code: blocks destructive Bash commands using local rules, plus session memory and quota tracking. No cloud.",
+      "Open-source guardrails for AI coding agents: blocks destructive Bash commands with local rules, plus local memory any agent can use. No cloud.",
     skip: "Skip to content",
     nav: { github: "GitHub", npm: "npm", language: "Language" },
     ogLocale: "en_US",
@@ -106,8 +106,8 @@ export const copy: Record<Lang, Copy> = {
       sections: { Added: "Added", Changed: "Changed", Fixed: "Fixed", Removed: "Removed", Security: "Security" },
     },
     hero: {
-      h1: "RecallSafe stops Claude Code before it breaks something.",
-      sub: "Every Bash command Claude Code wants to run is checked against your local rules first. The destructive ones are blocked, with the reason. Nothing leaves your machine.",
+      h1: "RecallSafe stops your coding agent before it breaks something.",
+      sub: "Every Bash command your agent wants to run, in Claude Code, Cursor or opencode, is checked against your local rules first. The destructive ones are blocked, with the reason. Nothing leaves your machine.",
       installLabel: "Install",
       copy: "Copy",
       copied: "Copied",
@@ -122,7 +122,7 @@ export const copy: Record<Lang, Copy> = {
       blocked: "Blocked",
       notRun: "exit 2: the command was not run",
       passed: "Allowed",
-      passedNote: "no rule matched, Claude Code runs it",
+      passedNote: "no rule matched, the agent runs it",
       reduced: "Showing a finished example because your system asks for less motion.",
     },
     catches: {
@@ -170,8 +170,8 @@ export const copy: Record<Lang, Copy> = {
       h2: "How it decides",
       steps: [
         {
-          title: "Claude Code asks to run a command",
-          text: "A PreToolUse hook hands the command to RecallSafe before anything executes.",
+          title: "Your agent asks to run a command",
+          text: "A hook (PreToolUse in Claude Code, beforeShellExecution in Cursor, a plugin in opencode) hands the command to RecallSafe before anything executes.",
         },
         {
           title: "RecallSafe reads it like a shell would",
@@ -179,7 +179,7 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Local rules decide",
-          text: "If a rule matches, the hook exits with code 2 and Claude Code shows the reason instead of running the command. Everything else passes untouched.",
+          text: "If a rule matches, the hook blocks it and the agent shows the reason instead of running the command. Everything else passes untouched.",
         },
       ],
       rulesH3: "The rules are a file you can edit",
@@ -191,9 +191,9 @@ export const copy: Record<Lang, Copy> = {
       h2: "Also in the box",
       memoryH3: "Memory across sessions",
       memoryText:
-        "When a session ends, RecallSafe embeds what you worked on with a local ONNX model and stores it in a file. The next time you open Claude Code in the same folder, it reminds you of the relevant context.",
+        "When a session ends, RecallSafe embeds what you worked on with a local ONNX model and stores it in a file. The next time you open Claude Code in the same folder, it reminds you of the relevant context. Cursor, opencode and any other MCP agent can search and save the same memory through recallsafe mcp.",
       memoryFile: "~/.recallsafe/memory.jsonl",
-      quotaH3: "Quota and pace",
+      quotaH3: "Quota and pace (Claude Code)",
       quotaText:
         "It adds up the tokens from each session's own transcript into a local history, and compares this week's pace with your own average. No account, no cloud.",
       quotaFile: "~/.recallsafe/quota.jsonl",
@@ -220,26 +220,26 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Register the hooks",
-          text: "It merges four hooks into your Claude Code settings without touching the ones you already have. Running it twice is safe.",
+          text: "It merges four hooks into your Claude Code settings without touching the ones you already have. Using Cursor or opencode? Add --agent cursor or --agent opencode.",
           code: "recallsafe init",
         },
         {
-          title: "Open a new Claude Code session and try it",
+          title: "Open a new agent session and try it",
           text: "Ask it to run `terraform destroy`. It is harmless to try even if Terraform is not installed.",
         },
       ],
-      note: "Full support for Claude Code. Guardrails also work with Cursor and opencode (beta). Needs Node 22.12 or later.",
+      note: "Guardrails: Claude Code, plus Cursor and opencode in beta. Memory: Claude Code, plus any MCP agent in beta. Quota: Claude Code. Needs Node 22.12 or later.",
     },
     faq: {
       h2: "Questions people ask",
       items: [
         {
           q: "What is RecallSafe?",
-          a: "RecallSafe is an open-source command-line tool for Claude Code. It checks every Bash command Claude Code wants to run against local rules and blocks the destructive ones, remembers what you worked on across sessions, and keeps a local history of your token usage. It runs on your own machine.",
+          a: "RecallSafe is an open-source command-line tool for AI coding agents. It checks every Bash command your agent wants to run against local rules and blocks the destructive ones, remembers what you worked on across sessions, and keeps a local history of your token usage. It runs on your own machine.",
         },
         {
           q: "Does it work with Cursor, opencode or other coding agents?",
-          a: "The guardrails do, in beta: run recallsafe init --agent cursor or --agent opencode, or call recallsafe check from any agent that can run a command before a shell command. Memory and quota tracking still work with Claude Code only, because they read its session transcripts.",
+          a: "The guardrails do, in beta: run recallsafe init --agent cursor or --agent opencode, or call recallsafe check from any agent that can run a command before a shell command. Memory works with any MCP agent through recallsafe mcp (beta). Quota tracking is still Claude Code only, because it reads its session transcripts.",
         },
         {
           q: "Does RecallSafe send my commands or code anywhere?",
@@ -251,14 +251,14 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           q: "How do I add my own rules?",
-          a: "Run recallsafe rules edit to open ~/.recallsafe/rules.yaml. Each rule is a regular expression plus the message Claude Code shows when it matches.",
+          a: "Run recallsafe rules edit to open ~/.recallsafe/rules.yaml. Each rule is a regular expression plus the message the agent shows when it matches.",
         },
         {
           q: "How is it different from Claude Code's permissions and sandbox?",
           a: "They solve related problems and you can use them together. A sandbox limits what a process can reach at the operating-system level. RecallSafe reads the command text before it runs and tells Claude Code why it was blocked, so the agent can pick a safer alternative.",
         },
         {
-          q: "Does it slow Claude Code down?",
+          q: "Does it slow my agent down?",
           a: "The check itself takes well under a millisecond (median 0.09 ms in the in-process benchmark). Each hook call also pays Node's process start-up time, which has not been benchmarked end to end.",
         },
         {
@@ -268,7 +268,7 @@ export const copy: Record<Lang, Copy> = {
       ],
     },
     footer: {
-      tagline: "Local-first guardrails, memory and quota tracking for Claude Code.",
+      tagline: "Local-first guardrails and memory for AI coding agents.",
       issues: "Report a bug or suggest a rule",
       contributing: "Contributing",
       license: "MIT license",
@@ -276,9 +276,9 @@ export const copy: Record<Lang, Copy> = {
   },
   es: {
     htmlLang: "es",
-    title: "RecallSafe: frena a Claude Code antes de que rompa algo",
+    title: "RecallSafe: frena a tu agente de IA antes de que rompa algo",
     description:
-      "Guardarraíles de código abierto para Claude Code: bloquea comandos Bash destructivos con reglas locales, más memoria de sesiones y registro de cuota. Sin nube.",
+      "Guardarraíles de código abierto para agentes de IA: bloquea comandos Bash destructivos con reglas locales, más memoria local para cualquier agente. Sin nube.",
     skip: "Saltar al contenido",
     nav: { github: "GitHub", npm: "npm", language: "Idioma" },
     ogLocale: "es_ES",
@@ -295,8 +295,8 @@ export const copy: Record<Lang, Copy> = {
       sections: { Added: "Añadido", Changed: "Cambiado", Fixed: "Corregido", Removed: "Eliminado", Security: "Seguridad" },
     },
     hero: {
-      h1: "RecallSafe frena a Claude Code antes de que rompa algo.",
-      sub: "Cada comando Bash que Claude Code quiere ejecutar se revisa primero contra tus reglas locales. Los destructivos se bloquean, con el motivo. Nada sale de tu máquina.",
+      h1: "RecallSafe frena a tu agente de código antes de que rompa algo.",
+      sub: "Cada comando Bash que tu agente quiere ejecutar, en Claude Code, Cursor u opencode, se revisa primero contra tus reglas locales. Los destructivos se bloquean, con el motivo. Nada sale de tu máquina.",
       installLabel: "Instalar",
       copy: "Copiar",
       copied: "Copiado",
@@ -311,7 +311,7 @@ export const copy: Record<Lang, Copy> = {
       blocked: "Bloqueado",
       notRun: "exit 2: el comando no se ejecutó",
       passed: "Permitido",
-      passedNote: "ninguna regla coincide, Claude Code lo ejecuta",
+      passedNote: "ninguna regla coincide, el agente lo ejecuta",
       reduced: "Mostramos un ejemplo ya terminado porque tu sistema pide menos movimiento.",
     },
     catches: {
@@ -359,8 +359,8 @@ export const copy: Record<Lang, Copy> = {
       h2: "Cómo decide",
       steps: [
         {
-          title: "Claude Code pide ejecutar un comando",
-          text: "Un hook PreToolUse le entrega el comando a RecallSafe antes de que se ejecute nada.",
+          title: "Tu agente pide ejecutar un comando",
+          text: "Un hook (PreToolUse en Claude Code, beforeShellExecution en Cursor, un plugin en opencode) le entrega el comando a RecallSafe antes de que se ejecute nada.",
         },
         {
           title: "RecallSafe lo lee como lo leería una shell",
@@ -368,7 +368,7 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Deciden las reglas locales",
-          text: "Si una regla coincide, el hook sale con código 2 y Claude Code muestra el motivo en vez de ejecutar el comando. Todo lo demás pasa sin tocarse.",
+          text: "Si una regla coincide, el hook lo bloquea y el agente muestra el motivo en vez de ejecutar el comando. Todo lo demás pasa sin tocarse.",
         },
       ],
       rulesH3: "Las reglas son un archivo que puedes editar",
@@ -380,9 +380,9 @@ export const copy: Record<Lang, Copy> = {
       h2: "Y además incluye",
       memoryH3: "Memoria entre sesiones",
       memoryText:
-        "Al cerrar una sesión, RecallSafe vectoriza en qué trabajaste con un modelo ONNX local y lo guarda en un archivo. La próxima vez que abras Claude Code en esa carpeta, te recuerda el contexto relevante.",
+        "Al cerrar una sesión, RecallSafe vectoriza en qué trabajaste con un modelo ONNX local y lo guarda en un archivo. La próxima vez que abras Claude Code en esa carpeta, te recuerda el contexto relevante. Cursor, opencode y cualquier otro agente con MCP pueden buscar y guardar en la misma memoria con recallsafe mcp.",
       memoryFile: "~/.recallsafe/memory.jsonl",
-      quotaH3: "Cuota y ritmo",
+      quotaH3: "Cuota y ritmo (Claude Code)",
       quotaText:
         "Suma los tokens del transcript de cada sesión en un historial local, y compara el ritmo de esta semana con tu propio promedio. Sin cuenta, sin nube.",
       quotaFile: "~/.recallsafe/quota.jsonl",
@@ -409,26 +409,26 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Registra los hooks",
-          text: "Mezcla cuatro hooks en tu configuración de Claude Code sin tocar los que ya tienes. Correrlo dos veces es seguro.",
+          text: "Mezcla cuatro hooks en tu configuración de Claude Code sin tocar los que ya tienes. ¿Usas Cursor u opencode? Agrega --agent cursor o --agent opencode.",
           code: "recallsafe init",
         },
         {
-          title: "Abre una sesión nueva de Claude Code y pruébalo",
+          title: "Abre una sesión nueva de tu agente y pruébalo",
           text: "Pídele que corra `terraform destroy`. Es inofensivo probarlo aunque no tengas Terraform instalado.",
         },
       ],
-      note: "Soporte completo para Claude Code. Los guardarraíles también funcionan con Cursor y opencode (beta). Requiere Node 22.12 o superior.",
+      note: "Guardarraíles: Claude Code, y Cursor y opencode en beta. Memoria: Claude Code, y cualquier agente con MCP en beta. Cuota: Claude Code. Requiere Node 22.12 o superior.",
     },
     faq: {
       h2: "Preguntas frecuentes",
       items: [
         {
           q: "¿Qué es RecallSafe?",
-          a: "RecallSafe es una herramienta de línea de comandos de código abierto para Claude Code. Revisa cada comando Bash que Claude Code quiere ejecutar contra reglas locales y bloquea los destructivos, recuerda en qué trabajaste entre sesiones y lleva un historial local de tu consumo de tokens. Funciona en tu propia máquina.",
+          a: "RecallSafe es una herramienta de línea de comandos de código abierto para agentes de código con IA. Revisa cada comando Bash que tu agente quiere ejecutar contra reglas locales y bloquea los destructivos, recuerda en qué trabajaste entre sesiones y lleva un historial local de tu consumo de tokens. Funciona en tu propia máquina.",
         },
         {
           q: "¿Funciona con Cursor, opencode u otros agentes de código?",
-          a: "Los guardarraíles sí, en beta: ejecuta recallsafe init --agent cursor o --agent opencode, o llama a recallsafe check desde cualquier agente que pueda ejecutar un comando antes de un comando de shell. La memoria y el registro de cuota siguen funcionando solo con Claude Code, porque leen sus transcripts de sesión.",
+          a: "Los guardarraíles sí, en beta: ejecuta recallsafe init --agent cursor o --agent opencode, o llama a recallsafe check desde cualquier agente que pueda ejecutar un comando antes de un comando de shell. La memoria funciona con cualquier agente con MCP mediante recallsafe mcp (beta). El registro de cuota sigue siendo solo para Claude Code, porque lee sus transcripts de sesión.",
         },
         {
           q: "¿RecallSafe envía mis comandos o mi código a algún lado?",
@@ -440,14 +440,14 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           q: "¿Cómo agrego mis propias reglas?",
-          a: "Ejecuta recallsafe rules edit para abrir ~/.recallsafe/rules.yaml. Cada regla es una expresión regular más el mensaje que Claude Code muestra cuando coincide.",
+          a: "Ejecuta recallsafe rules edit para abrir ~/.recallsafe/rules.yaml. Cada regla es una expresión regular más el mensaje que el agente muestra cuando coincide.",
         },
         {
           q: "¿En qué se diferencia de los permisos y el sandbox de Claude Code?",
           a: "Resuelven problemas relacionados y puedes usarlos juntos. Un sandbox limita a qué puede acceder un proceso a nivel de sistema operativo. RecallSafe lee el texto del comando antes de que se ejecute y le explica a Claude Code por qué lo bloqueó, para que el agente elija una alternativa más segura.",
         },
         {
-          q: "¿Hace más lento a Claude Code?",
+          q: "¿Hace más lento a mi agente?",
           a: "La revisión en sí toma bastante menos de un milisegundo (mediana de 0,09 ms en el benchmark en proceso). Cada llamada al hook además paga el arranque del proceso de Node, que no se ha medido de punta a punta.",
         },
         {
@@ -457,7 +457,7 @@ export const copy: Record<Lang, Copy> = {
       ],
     },
     footer: {
-      tagline: "Guardarraíles, memoria y registro de cuota para Claude Code, todo en local.",
+      tagline: "Guardarraíles y memoria para agentes de código con IA, todo en local.",
       issues: "Reportar un bug o proponer una regla",
       contributing: "Contribuir",
       license: "Licencia MIT",
@@ -465,9 +465,9 @@ export const copy: Record<Lang, Copy> = {
   },
   fr: {
     htmlLang: "fr",
-    title: "RecallSafe : bloquez les commandes risquées de Claude Code",
+    title: "RecallSafe : bloquez les commandes risquées de votre agent IA",
     description:
-      "Garde-fous open source pour Claude Code : bloque les commandes Bash destructrices via des règles locales, avec mémoire et suivi du quota. Sans cloud.",
+      "Garde-fous open source pour agents IA : bloque les commandes Bash destructrices via des règles locales, avec une mémoire locale pour tout agent. Sans cloud.",
     skip: "Aller au contenu",
     nav: { github: "GitHub", npm: "npm", language: "Langue" },
     ogLocale: "fr_FR",
@@ -484,8 +484,8 @@ export const copy: Record<Lang, Copy> = {
       sections: { Added: "Ajouté", Changed: "Modifié", Fixed: "Corrigé", Removed: "Supprimé", Security: "Sécurité" },
     },
     hero: {
-      h1: "RecallSafe arrête Claude Code avant qu'il ne casse quelque chose.",
-      sub: "Chaque commande Bash que Claude Code veut exécuter est d'abord vérifiée par rapport à vos règles locales. Les commandes destructrices sont bloquées, avec la raison. Rien ne quitte votre machine.",
+      h1: "RecallSafe arrête votre agent de code avant qu'il ne casse quelque chose.",
+      sub: "Chaque commande Bash que votre agent veut exécuter, dans Claude Code, Cursor ou opencode, est d'abord vérifiée par rapport à vos règles locales. Les commandes destructrices sont bloquées, avec la raison. Rien ne quitte votre machine.",
       installLabel: "Installer",
       copy: "Copier",
       copied: "Copié",
@@ -500,7 +500,7 @@ export const copy: Record<Lang, Copy> = {
       blocked: "Bloquée",
       notRun: "exit 2 : la commande n'a pas été exécutée",
       passed: "Autorisée",
-      passedNote: "aucune règle ne correspond, Claude Code l'exécute",
+      passedNote: "aucune règle ne correspond, l'agent l'exécute",
       reduced: "Exemple déjà terminé affiché, car votre système demande moins d'animations.",
     },
     catches: {
@@ -548,8 +548,8 @@ export const copy: Record<Lang, Copy> = {
       h2: "Comment il décide",
       steps: [
         {
-          title: "Claude Code demande à exécuter une commande",
-          text: "Un hook PreToolUse transmet la commande à RecallSafe avant toute exécution.",
+          title: "Votre agent demande à exécuter une commande",
+          text: "Un hook (PreToolUse dans Claude Code, beforeShellExecution dans Cursor, un plugin dans opencode) transmet la commande à RecallSafe avant toute exécution.",
         },
         {
           title: "RecallSafe la lit comme le ferait un shell",
@@ -557,7 +557,7 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Les règles locales tranchent",
-          text: "Si une règle correspond, le hook se termine avec le code 2 et Claude Code affiche la raison au lieu d'exécuter la commande. Tout le reste passe sans modification.",
+          text: "Si une règle correspond, le hook la bloque et l'agent affiche la raison au lieu d'exécuter la commande. Tout le reste passe sans modification.",
         },
       ],
       rulesH3: "Les règles sont un fichier que vous pouvez modifier",
@@ -569,9 +569,9 @@ export const copy: Record<Lang, Copy> = {
       h2: "Également inclus",
       memoryH3: "Mémoire entre les sessions",
       memoryText:
-        "À la fin d'une session, RecallSafe vectorise ce sur quoi vous avez travaillé avec un modèle ONNX local et l'enregistre dans un fichier. La prochaine fois que vous ouvrez Claude Code dans ce dossier, il vous rappelle le contexte pertinent.",
+        "À la fin d'une session, RecallSafe vectorise ce sur quoi vous avez travaillé avec un modèle ONNX local et l'enregistre dans un fichier. La prochaine fois que vous ouvrez Claude Code dans ce dossier, il vous rappelle le contexte pertinent. Cursor, opencode et tout autre agent MCP peuvent chercher et enregistrer dans la même mémoire via recallsafe mcp.",
       memoryFile: "~/.recallsafe/memory.jsonl",
-      quotaH3: "Quota et rythme",
+      quotaH3: "Quota et rythme (Claude Code)",
       quotaText:
         "Il additionne les tokens du transcript de chaque session dans un historique local et compare le rythme de cette semaine à votre propre moyenne. Sans compte, sans cloud.",
       quotaFile: "~/.recallsafe/quota.jsonl",
@@ -598,26 +598,26 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Enregistrez les hooks",
-          text: "Il fusionne quatre hooks dans votre configuration de Claude Code sans toucher à ceux que vous avez déjà. L'exécuter deux fois est sans risque.",
+          text: "Il fusionne quatre hooks dans votre configuration de Claude Code sans toucher à ceux que vous avez déjà. Vous utilisez Cursor ou opencode ? Ajoutez --agent cursor ou --agent opencode.",
           code: "recallsafe init",
         },
         {
-          title: "Ouvrez une nouvelle session Claude Code et essayez",
+          title: "Ouvrez une nouvelle session de votre agent et essayez",
           text: "Demandez-lui d'exécuter `terraform destroy`. Sans danger, même si Terraform n'est pas installé.",
         },
       ],
-      note: "Prise en charge complète de Claude Code. Les garde-fous fonctionnent aussi avec Cursor et opencode (bêta). Nécessite Node 22.12 ou supérieur.",
+      note: "Garde-fous : Claude Code, plus Cursor et opencode en bêta. Mémoire : Claude Code, plus tout agent MCP en bêta. Quota : Claude Code. Nécessite Node 22.12 ou supérieur.",
     },
     faq: {
       h2: "Questions fréquentes",
       items: [
         {
           q: "Qu'est-ce que RecallSafe ?",
-          a: "RecallSafe est un outil en ligne de commande open source pour Claude Code. Il vérifie chaque commande Bash que Claude Code veut exécuter selon des règles locales et bloque les commandes destructrices, se souvient de ce sur quoi vous avez travaillé d'une session à l'autre et tient un historique local de votre consommation de tokens. Il fonctionne sur votre propre machine.",
+          a: "RecallSafe est un outil en ligne de commande open source pour les agents de code IA. Il vérifie chaque commande Bash que votre agent veut exécuter selon des règles locales et bloque les commandes destructrices, se souvient de ce sur quoi vous avez travaillé d'une session à l'autre et tient un historique local de votre consommation de tokens. Il fonctionne sur votre propre machine.",
         },
         {
           q: "Fonctionne-t-il avec Cursor, opencode ou d'autres agents de code ?",
-          a: "Les garde-fous, oui, en bêta : exécutez recallsafe init --agent cursor ou --agent opencode, ou appelez recallsafe check depuis tout agent capable d'exécuter une commande avant une commande shell. La mémoire et le suivi du quota ne fonctionnent encore qu'avec Claude Code, car ils lisent ses transcripts de session.",
+          a: "Les garde-fous, oui, en bêta : exécutez recallsafe init --agent cursor ou --agent opencode, ou appelez recallsafe check depuis tout agent capable d'exécuter une commande avant une commande shell. La mémoire fonctionne avec tout agent MCP via recallsafe mcp (bêta). Le suivi du quota reste réservé à Claude Code, car il lit ses transcripts de session.",
         },
         {
           q: "RecallSafe envoie-t-il mes commandes ou mon code quelque part ?",
@@ -629,14 +629,14 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           q: "Comment ajouter mes propres règles ?",
-          a: "Exécutez recallsafe rules edit pour ouvrir ~/.recallsafe/rules.yaml. Chaque règle est une expression régulière accompagnée du message que Claude Code affiche lorsqu'elle correspond.",
+          a: "Exécutez recallsafe rules edit pour ouvrir ~/.recallsafe/rules.yaml. Chaque règle est une expression régulière accompagnée du message que l'agent affiche lorsqu'elle correspond.",
         },
         {
           q: "En quoi diffère-t-il des permissions et du sandbox de Claude Code ?",
           a: "Ils répondent à des problèmes voisins et peuvent s'utiliser ensemble. Un sandbox limite ce qu'un processus peut atteindre au niveau du système d'exploitation. RecallSafe lit le texte de la commande avant son exécution et explique à Claude Code pourquoi elle a été bloquée, afin que l'agent choisisse une alternative plus sûre.",
         },
         {
-          q: "Ralentit-il Claude Code ?",
+          q: "Ralentit-il mon agent ?",
           a: "La vérification elle-même prend bien moins d'une milliseconde (médiane de 0,09 ms dans le benchmark en processus). Chaque appel de hook paie aussi le démarrage du processus Node, qui n'a pas été mesuré de bout en bout.",
         },
         {
@@ -646,7 +646,7 @@ export const copy: Record<Lang, Copy> = {
       ],
     },
     footer: {
-      tagline: "Garde-fous, mémoire et suivi de quota pour Claude Code, le tout en local.",
+      tagline: "Garde-fous et mémoire pour agents de code IA, le tout en local.",
       issues: "Signaler un bug ou proposer une règle",
       contributing: "Contribuer",
       license: "Licence MIT",

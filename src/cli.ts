@@ -10,6 +10,7 @@ import { runStatus } from "./commands/status.js";
 import { runRulesEdit } from "./commands/rulesEdit.js";
 import { CHECK_FORMATS, handleCheck, type CheckFormat } from "./hooks/check.js";
 import { handlePreToolUseBash } from "./hooks/preToolUseBash.js";
+import { runMcpServer } from "./mcp/server.js";
 import { recordAction } from "./hooks/postToolUse.js";
 import { handleSessionStart } from "./hooks/sessionStart.js";
 import { finalizeSession } from "./hooks/sessionEnd.js";
@@ -104,6 +105,7 @@ function helpText(): string {
     "  init         Install RecallSafe hooks into ~/.claude/settings.json",
     "  init --agent cursor   Install the guardrail hook into ~/.cursor/hooks.json",
     "  init --agent opencode Install the guardrail plugin into ~/.config/opencode/plugins/",
+    "  mcp          Run the memory MCP server over stdio (for any MCP-capable agent)",
     "  check        Check one command (stdin) against the rules. --format plain|claude|cursor",
     "  status       Show memory, quota, and guardrail rule status",
     "  rules edit   Open ~/.recallsafe/rules.yaml in $EDITOR",
@@ -125,6 +127,16 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<void> {
 
   if (command === "--version") {
     console.log(readVersion());
+    return;
+  }
+
+  if (command === "mcp") {
+    mkdirSync(getRecallSafeDir(), { recursive: true });
+    runMcpServer({
+      memoryPath: join(getRecallSafeDir(), "memory.jsonl"),
+      defaultCwd: process.cwd(),
+      version: readVersion(),
+    });
     return;
   }
 

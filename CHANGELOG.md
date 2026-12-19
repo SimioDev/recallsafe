@@ -2,6 +2,15 @@
 
 All notable changes to RecallSafe are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-19
+
+### Added
+- `recallsafe mcp`, a local memory server over the MCP stdio transport, so Cursor, opencode, Gemini CLI and any other MCP-capable agent can use RecallSafe's memory. Tools: `recall_memory` (search by meaning, scoped to the current project unless `all_projects` is set), `save_memory` and `recent_memory`.
+
+### Changed
+- Memory is no longer Claude Code only. Claude Code still saves a note automatically at the end of each session; other agents save notes when they call `save_memory`.
+- No new runtime dependencies: the MCP server is implemented directly on the stdio transport and tested against the official MCP client.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added
@@ -39,6 +48,7 @@ All notable changes to RecallSafe are listed here, newest first. The format foll
 - First public release: Bash guardrails, local semantic memory across Claude Code sessions, and local token-usage tracking, all stored under `~/.recallsafe/`.
 - `recallsafe init`, `status` and `rules edit`.
 
+[0.4.0]: https://github.com/SimioDev/recallsafe/releases/tag/v0.4.0
 [0.3.0]: https://github.com/SimioDev/recallsafe/releases/tag/v0.3.0
 [0.2.0]: https://github.com/SimioDev/recallsafe/releases/tag/v0.2.0
 [0.1.0]: https://github.com/SimioDev/recallsafe/releases/tag/v0.1.0

@@ -6,7 +6,7 @@
 
 🌐 [Read in English](README.md) | 🌍 [Sitio web](https://simiodev.github.io/recallsafe/es/) | 📝 [Changelog](CHANGELOG.md)
 
-Guardarraíles de Bash, memoria semántica y seguimiento de cuota para Claude Code, todo corriendo como archivos locales en tu propia máquina. Los guardarraíles también funcionan con Cursor y opencode (beta). Una instalación, cero servicios externos: sin cuenta en la nube, sin vault, sin servidor que mantener, y nada que deje de funcionar el día que un proveedor decida cobrarlo.
+Guardarraíles de Bash, memoria semántica y seguimiento de cuota para Claude Code, todo corriendo como archivos locales en tu propia máquina. Los guardarraíles también funcionan con Cursor y opencode, y la memoria con cualquier agente que hable MCP (beta). Una instalación, cero servicios externos: sin cuenta en la nube, sin vault, sin servidor que mantener, y nada que deje de funcionar el día que un proveedor decida cobrarlo.
 
 ## Qué hace
 
@@ -54,7 +54,7 @@ recallsafe --help       # lista de comandos
 
 ## Usa los guardarraíles con otros agentes (beta)
 
-El motor de guardarraíles no depende de Claude Code. La memoria y el registro de cuota sí, así que por ahora siguen siendo solo para Claude Code.
+El motor de guardarraíles no depende de Claude Code. El registro de cuota sí; la memoria está disponible para otros agentes vía MCP (sección siguiente).
 
 ```bash
 recallsafe init --agent cursor     # registra un hook beforeShellExecution en ~/.cursor/hooks.json
@@ -64,6 +64,20 @@ recallsafe init --agent opencode   # escribe un plugin en ~/.config/opencode/plu
 Cualquier otro agente que pueda ejecutar un comando antes de correr un comando de shell puede llamar a `recallsafe check` directamente: lee el comando por stdin y sale con código 2 y el motivo por stderr cuando una regla coincide (`--format cursor` y `--format claude` leen el JSON de cada agente).
 
 Estos adaptadores siguen el contrato de hooks documentado de cada herramienta y están cubiertos por tests que simulan cómo los llama el agente. Aún no se han verificado dentro de las apps reales de Cursor y opencode, así que tómalos como beta y [cuéntanos qué ves](https://github.com/SimioDev/recallsafe/issues).
+
+## Usa la memoria desde cualquier agente con MCP (beta)
+
+`recallsafe mcp` ejecuta un servidor de memoria local por el transporte stdio de MCP, así cualquier agente que hable MCP (Cursor, opencode, Claude Code, Gemini CLI y otros) puede leer y escribir el mismo `~/.recallsafe/memory.jsonl`. Expone tres herramientas: `recall_memory` (busca por significado, limitada al proyecto actual salvo que pidas todos), `save_memory` y `recent_memory`. Nada sale de tu máquina.
+
+```bash
+claude mcp add recallsafe -- recallsafe mcp                      # Claude Code
+```
+
+```json
+{ "mcpServers": { "recallsafe": { "command": "recallsafe", "args": ["mcp"] } } }
+```
+
+El JSON de arriba va en `~/.cursor/mcp.json` para Cursor. En opencode, agrega `"mcp": { "servers": { "recallsafe": { "type": "local", "command": ["recallsafe", "mcp"] } } }` a `opencode.jsonc`. Fuera de Claude Code todavía nada guarda notas automáticamente: el agente llama a `save_memory` cuando decide que algo vale la pena, así que ayuda pedírselo en las instrucciones de tu agente.
 
 ## Verlo bloquear algo
 

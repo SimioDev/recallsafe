@@ -1,7 +1,7 @@
 {
   "name": "recallsafe",
-  "version": "0.3.0",
-  "description": "Bash guardrails for AI coding agents (Claude Code, Cursor, opencode), plus memory and quota tracking for Claude Code, fully local",
+  "version": "0.4.0",
+  "description": "Bash guardrails and local semantic memory for AI coding agents (Claude Code, Cursor, opencode, any MCP client), plus quota tracking for Claude Code",
   "keywords": [
     "claude-code",
     "claude",
@@ -14,7 +14,8 @@
     "opencode",
     "ai-agents",
     "security",
-    "safety"
+    "safety",
+    "mcp"
   ],
   "author": "SimioDev",
   "license": "MIT",
@@ -40,6 +41,7 @@
     "bench": "npm run build && node benchmarks/hook-overhead.ts && node benchmarks/guardrail-coverage.ts"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/node": "~22.20.7",
     "typescript": "~5.9.3",
     "vite": "~7.3.8",
