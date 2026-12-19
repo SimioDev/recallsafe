@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://simiodev.github.io/recallsafe/sitemap-index.xml

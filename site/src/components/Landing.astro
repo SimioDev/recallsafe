@@ -1,0 +1,181 @@
+---
+import { copy, RULES_YAML, type Lang } from "../i18n";
+import { DEMO_CHIPS, inline } from "../lib";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const c = copy[lang];
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const repo = "https://github.com/SimioDev/recallsafe";
+---
+
+<a class="skip" href="#main">{c.skip}</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href={lang === "en" ? `${base}/` : `${base}/es/`}>
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+        <path d="M16 2 4 7v8c0 7.2 5 13.2 12 15 7-1.8 12-7.8 12-15V7z" fill="#2140ff"></path>
+        <path d="m10.5 16.2 4 4 7.2-8.2" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="square"></path>
+      </svg>
+      <span>RecallSafe</span>
+    </a>
+    <nav aria-label="Main">
+      <a href={repo}>{c.nav.github}</a>
+      <a href="https://www.npmjs.com/package/recallsafe">{c.nav.npm}</a>
+      <a class="lang" href={c.nav.otherHref} hreflang={lang === "en" ? "es" : "en"}>{c.nav.other}</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap hero-grid" data-demo-root data-blocked={c.demo.blocked} data-not-run={c.demo.notRun} data-passed={c.demo.passed} data-passed-note={c.demo.passedNote} data-reduced={c.demo.reduced}>
+      <div class="hero-copy">
+        <h1>{c.hero.h1}</h1>
+        <p class="lede">{c.hero.sub}</p>
+        <div class="install-box">
+          <span class="install-label">{c.hero.installLabel}</span>
+          <code id="install-cmd">npm install -g recallsafe</code>
+          <button type="button" class="copy" data-copy="#install-cmd" data-copied={c.hero.copied}>{c.hero.copy}</button>
+        </div>
+        <a class="textlink" href={repo}>{c.hero.repo}</a>
+      </div>
+
+      <div class="demo">
+        <div class="term" role="group" aria-label={c.demo.caption}>
+          <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="term-out" id="term-out" role="log" aria-live="polite"></div>
+          <form class="term-form" id="term-form" autocomplete="off">
+            <label for="term-input" class="sr">{c.demo.inputLabel}</label>
+            <span class="prompt" aria-hidden="true">$</span>
+            <input id="term-input" name="cmd" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder={c.demo.placeholder} />
+            <button type="submit">{c.demo.run}</button>
+          </form>
+        </div>
+        <p class="demo-caption">{c.demo.caption}</p>
+        <div class="chips" role="group" aria-label={c.demo.chipsLabel}>
+          {DEMO_CHIPS.map((cmd) => <button type="button" class="chip" data-cmd={cmd}>{cmd}</button>)}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="catches">
+    <div class="wrap">
+      <h2>{c.catches.h2}</h2>
+      <p class="section-lead">{c.catches.lead}</p>
+      <dl class="groups">
+        {c.catches.groups.map((g) => (
+          <div class="group">
+            <dt>{g.name}</dt>
+            <dd set:html={inline(g.items)} />
+          </div>
+        ))}
+      </dl>
+    </div>
+    <div class="proofbar">
+      <div class="wrap proof-row">
+        {c.catches.proof.map((p) => (
+          <p class="proof"><strong>{p.big}</strong><span>{p.small}</span></p>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="how">
+    <div class="wrap how-grid">
+      <div>
+        <h2>{c.how.h2}</h2>
+        <ol class="steps">
+          {c.how.steps.map((s) => (
+            <li>
+              <h3>{s.title}</h3>
+              <p set:html={inline(s.text)} />
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div class="rules">
+        <h3>{c.how.rulesH3}</h3>
+        <p>{c.how.rulesText}</p>
+        <figure>
+          <figcaption>{c.how.rulesFile}</figcaption>
+          <pre><code>{RULES_YAML}</code></pre>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="extras">
+    <div class="wrap">
+      <h2>{c.extras.h2}</h2>
+      <div class="extras-grid">
+        <div class="extra extra-memory">
+          <h3>{c.extras.memoryH3}</h3>
+          <p>{c.extras.memoryText}</p>
+          <code class="path">{c.extras.memoryFile}</code>
+        </div>
+        <div class="extra extra-quota">
+          <h3>{c.extras.quotaH3}</h3>
+          <p>{c.extras.quotaText}</p>
+          <code class="path">{c.extras.quotaFile}</code>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="limits">
+    <div class="wrap limits-grid">
+      <div>
+        <h2>{c.limits.h2}</h2>
+        <p class="section-lead">{c.limits.lead}</p>
+      </div>
+      <div>
+        <ul>
+          {c.limits.items.map((item) => <li set:html={inline(item)} />)}
+        </ul>
+        <p class="closing">{c.limits.closing}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="install">
+    <div class="wrap">
+      <h2>{c.install.h2}</h2>
+      <ol class="install-steps">
+        {c.install.steps.map((s) => (
+          <li>
+            <h3>{s.title}</h3>
+            <p set:html={inline(s.text)} />
+            {s.code && (
+              <div class="codeline">
+                <code id={`step-${s.code.replace(/\W+/g, "-")}`}>{s.code}</code>
+                <button type="button" class="copy" data-copy={`#step-${s.code.replace(/\W+/g, "-")}`} data-copied={c.hero.copied}>{c.hero.copy}</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <p class="note">{c.install.note}</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <p class="foot-tag"><strong>RecallSafe</strong> {c.footer.tagline}</p>
+    <nav aria-label="Footer">
+      <a href={`${repo}/issues`}>{c.footer.issues}</a>
+      <a href={`${repo}/blob/main/CONTRIBUTING.md`}>{c.footer.contributing}</a>
+      <a href={`${repo}/blob/main/LICENSE`}>{c.footer.license}</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  import "../scripts/demo";
+</script>
