@@ -11,6 +11,7 @@ import {
 import { dirname } from "node:path";
 import pc from "picocolors";
 import { ensureInitialized } from "../config/paths.js";
+import { mergeCursorHook } from "../config/cursorHooks.js";
 import { mergeHookEntry } from "../config/settingsMerge.js";
 
 const HOOK_ENTRIES: Array<{
@@ -74,6 +75,38 @@ function resolveWriteTarget(settingsPath: string): string {
   return settingsPath;
 }
 
+function writeJsonSafely(path: string, value: object): void {
+  const writeTargetPath = resolveWriteTarget(path);
+  mkdirSync(dirname(writeTargetPath), { recursive: true });
+  const tmpPath = `${writeTargetPath}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(value, null, 2) + "\n");
+  renameSync(tmpPath, writeTargetPath);
+}
+
+function warnIfNotOnPath(checkResolvable: () => boolean, what: string): void {
+  if (!checkResolvable()) {
+    console.warn(
+      pc.yellow(
+        "Warning: `recallsafe` does not appear to be resolvable on your PATH. " +
+          `The ${what} just registered run \`recallsafe\` as a bare command. If that was only ` +
+          "installed via a transient `npx recallsafe init`, it will NOT be found once this " +
+          "process exits, and every hook will silently no-op. Install it globally first " +
+          "(`npm install -g recallsafe`, or your package manager's equivalent).",
+      ),
+    );
+  }
+}
+
+export function runInitCursor(
+  hooksPath: string,
+  checkResolvable: () => boolean = isRecallSafeOnPath,
+): void {
+  const initial: object = existsSync(hooksPath) ? JSON.parse(readFileSync(hooksPath, "utf8")) : {};
+  writeJsonSafely(hooksPath, mergeCursorHook(initial));
+  ensureInitialized();
+  warnIfNotOnPath(checkResolvable, "hook");
+}
+
 export function runInit(
   settingsPath: string,
   checkResolvable: () => boolean = isRecallSafeOnPath,
@@ -88,26 +121,9 @@ export function runInit(
     initial,
   );
 
-  const writeTargetPath = resolveWriteTarget(settingsPath);
-  // ~/.claude/ may not exist yet on a machine that's never run Claude Code.
-  mkdirSync(dirname(writeTargetPath), { recursive: true });
-
-  const tmpPath = `${writeTargetPath}.tmp`;
-  writeFileSync(tmpPath, JSON.stringify(merged, null, 2) + "\n");
-  renameSync(tmpPath, writeTargetPath);
+  writeJsonSafely(settingsPath, merged);
 
   ensureInitialized();
 
-  if (!checkResolvable()) {
-    console.warn(
-      pc.yellow(
-        "Warning: `recallsafe` does not appear to be resolvable on your PATH. " +
-          "The hooks just registered into settings.json run `recallsafe hook ...` as a " +
-          "bare command. If that was only installed via a transient `npx recallsafe init`, " +
-          "it will NOT be found once this process exits, and every hook will silently no-op. " +
-          "Install it globally first (`npm install -g recallsafe`, or your package manager's " +
-          "equivalent) so future invocations can find it.",
-      ),
-    );
-  }
+  warnIfNotOnPath(checkResolvable, "hooks");
 }

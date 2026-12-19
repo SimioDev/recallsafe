@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pc from "picocolors";
 import { getRecallSafeDir } from "./config/paths.js";
-import { runInit } from "./commands/init.js";
+import { runInit, runInitCursor } from "./commands/init.js";
 import { runStatus } from "./commands/status.js";
 import { runRulesEdit } from "./commands/rulesEdit.js";
+import { CHECK_FORMATS, handleCheck, type CheckFormat } from "./hooks/check.js";
 import { handlePreToolUseBash } from "./hooks/preToolUseBash.js";
 import { recordAction } from "./hooks/postToolUse.js";
 import { handleSessionStart } from "./hooks/sessionStart.js";
@@ -90,12 +91,19 @@ function detailFor(payload: HookPayload): string {
   return typeof detail === "string" ? detail : "";
 }
 
+function flagValue(argv: string[], flag: string): string | undefined {
+  const at = argv.indexOf(flag);
+  return at >= 0 ? argv[at + 1] : undefined;
+}
+
 function helpText(): string {
   return [
     `${pc.bold("recallsafe")}: Bash guardrails, persistent memory, and quota tracking for Claude Code.`,
     "",
     "Commands:",
     "  init         Install RecallSafe hooks into ~/.claude/settings.json",
+    "  init --agent cursor   Install the guardrail hook into ~/.cursor/hooks.json",
+    "  check        Check one command (stdin) against the rules. --format plain|claude|cursor",
     "  status       Show memory, quota, and guardrail rule status",
     "  rules edit   Open ~/.recallsafe/rules.yaml in $EDITOR",
     "  --version    Print the installed version",
@@ -116,6 +124,36 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<void> {
 
   if (command === "--version") {
     console.log(readVersion());
+    return;
+  }
+
+  if (command === "check") {
+    const format = (flagValue(argv, "--format") ?? "plain") as CheckFormat;
+    if (!CHECK_FORMATS.includes(format)) {
+      console.error(`Unknown --format "${format}". Use one of: ${CHECK_FORMATS.join(", ")}.`);
+      process.exitCode = 1;
+      return;
+    }
+    const result = handleCheck(format, readStdin());
+    if (result.stdout) {
+      console.log(result.stdout);
+    }
+    if (result.stderr) {
+      console.error(result.stderr);
+    }
+    process.exitCode = result.exitCode;
+    return;
+  }
+
+  if (command === "init" && flagValue(argv, "--agent") === "cursor") {
+    const hooksPath = join(process.env.HOME ?? "", ".cursor", "hooks.json");
+    runInitCursor(hooksPath);
+    console.log(
+      `${pc.green("RecallSafe guardrails registered for Cursor.")} Hook merged into ${hooksPath}.\n\n` +
+        `Next: restart Cursor, then ask the agent to run ${pc.bold("terraform destroy")} ` +
+        `(harmless even if terraform isn't installed). Memory and quota tracking are ` +
+        `Claude Code only for now.`,
+    );
     return;
   }
 

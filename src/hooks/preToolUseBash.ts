@@ -1,7 +1,4 @@
-import { join } from "node:path";
-import { getRecallSafeDir } from "../config/paths.js";
-import { checkCommand } from "../guardrails/engine.js";
-import { loadValidatedRules } from "../guardrails/rules.js";
+import { blockMessageFor } from "./evaluate.js";
 
 export interface HookResult {
   exitCode: 0 | 2;
@@ -17,12 +14,8 @@ export function handlePreToolUseBash(payloadJson: string): HookResult {
     if (typeof command !== "string") {
       return { exitCode: 0 };
     }
-    const rules = loadValidatedRules(join(getRecallSafeDir(), "rules.yaml"));
-    const message = checkCommand(rules, command);
-    if (typeof message !== "string") {
-      return { exitCode: 0 };
-    }
-    return { exitCode: 2, stderr: message };
+    const message = blockMessageFor(command);
+    return message === null ? { exitCode: 0 } : { exitCode: 2, stderr: message };
   } catch {
     return { exitCode: 0 };
   }
