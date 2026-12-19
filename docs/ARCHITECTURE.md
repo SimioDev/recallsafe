@@ -41,8 +41,9 @@ The Bash guardrails are a best-effort heuristic layer meant to catch *accidental
 
 Known, accepted gaps, even after the quoting/comment/heredoc/nested-execution work above:
 
-- Text piped or redirected into a shell: `echo 'rm -rf /' | sh`, `bash <<'EOF' ... EOF`, `bash <<< '...'`. Catching these needs data-flow tracking through pipes and stdin.
-- `xargs` / `find -exec` argument assembly, where the destructive command is built from input at runtime.
+- Literal text piped or redirected into a shell: `echo 'rm -rf /' | sh`, `bash <<< '...'`. Catching these needs data-flow tracking through pipes and stdin. Two common forms are covered: `curl`/`wget`/`base64` piped into a shell is blocked by a rule, and a heredoc whose line runs a shell (`bash <<'EOF'`, `cat <<EOF | sh`) has its body checked as nested code.
+- `xargs` argument assembly and `find -exec` with a computed command, where the destructive command is built from input at runtime. `find` on `/`, `~` or `$HOME` with `-delete` or `-exec rm` is blocked literally.
+- `$IFS` and `${IFS...}` are treated as a space, which closes the `rm${IFS}-rf${IFS}/` class. Other ways to build a separator or a word at runtime are not.
 - `source` / `.` of an external script, and running a script file in general: only the command line is inspected, never the files it runs.
 - The arithmetic-expansion fallback: bash runs `$((cmd) )` (note the space) as a command substitution, but the scanner reads it as arithmetic and does not check it.
 - A quoted command name (`"bash" -c '...'`, `"eval" ...`) is not recognised as a shell or `eval`, so only one level of its quoted argument is checked.

@@ -13,11 +13,11 @@ Bash guardrails, semantic memory, and quota tracking for Claude Code, all runnin
 RecallSafe stands on three pillars:
 
 1. **Configurable Bash guardrails.** Before Claude Code runs a Bash command, RecallSafe checks it against a set of ~40 rules across a dozen categories. A match blocks the command with an explanatory message; everything else passes through untouched. Rules live in a hand-editable YAML file, so you add whatever your own infra needs.
-   - `kubectl`/Docker Swarm writes, `git push --force` to main/master/develop/release, `git reset --hard`, `git clean -fd`, `rm -rf` on a root path
+   - `kubectl`/Docker Swarm writes, `git push --force` (also `+main` and `:main` refspecs) to main/master/develop/release, `git reset --hard`, `git clean -fd`, `rm -rf` on a root path, `find` with `-delete`/`-exec rm` on `/` or `~`, `curl`/`wget`/`base64` piped into a shell
    - Filesystem/disk (`dd`/`mkfs`/`parted`/`sgdisk` on a raw device), permissions (`chmod 777`, recursive `chmod`/`chown` on a system root path), credential destruction (`.ssh`/`.aws`/`.kube`/`.gnupg`/`.docker`)
    - Process-killing (`kill -9`/`pkill`/`killall` critical), service management (`systemctl`/`service` stop on a critical service)
    - Plain Docker + Helm (`docker system/volume prune`, `docker rm -f`/`rmi -f` on everything, `helm uninstall`), package-registry unpublish (`npm unpublish`/`cargo yank`/`gem yank`/`nuget delete`)
-   - Database CLIs (`redis-cli FLUSHALL`/`FLUSHDB`, `mongosh`/`mongo --eval` dropping a DB/collection, `mongorestore --drop`, `mysqladmin drop`), raw SQL `DROP TABLE/DATABASE`, `terraform destroy`
+   - Database CLIs (`redis-cli FLUSHALL`/`FLUSHDB`, `mongosh`/`mongo --eval` dropping a DB/collection, `mongorestore --drop`, `mysqladmin drop`), raw SQL `DROP TABLE/DATABASE`, `terraform destroy`/`apply -destroy` (and `tofu`)
    - Basic cloud CLI (`aws s3 rm --recursive`/`rb --force`, `aws ec2 terminate-instances`, `aws rds delete-db-instance`, `gcloud compute/sql instances delete`, `az vm delete`, `az group delete`)
 
    This is solid everyday coverage across real categories, not a 100+-category enterprise policy engine; see "What the guardrails are not" below for the honest limits. Claude Code itself has no equivalent of this today, and pairing it with the local memory and quota tracking below in one lightweight package is the genuinely unique part.
@@ -74,7 +74,7 @@ The guardrail matching handles quoting, comments, heredocs, and nested execution
 
 The Bash guardrails are a best-effort heuristic layer meant to catch *accidental* destructive commands typed by an AI agent or a careless human. They are **not** a sandbox, **not** a complete shell parser, and **not** a security boundary against a deliberately adversarial actor who controls the command text. Anyone who wants to get a destructive command past a regex filter can.
 
-Known, accepted gaps (full list in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): text piped into a shell (`echo 'rm -rf /' | sh`), `xargs`/`find -exec` argument assembly, running an external script file, variable indirection (`x=rm; $x -rf /`), `mongosh`/`redis-cli` piped/dynamic forms, cloud-CLI release tracks and config-driven invocations, and recursion past 8 levels. If you need a hard boundary, run the agent in a container, VM, or with credentials that cannot do the damage in the first place. Treat RecallSafe's guardrails as a seatbelt, not a lock.
+Known, accepted gaps (full list in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): literal text piped into a shell (`echo 'rm -rf /' | sh`; downloads and base64 piped into a shell are blocked, heredocs fed to a shell are inspected), `xargs` argument assembly, running an external script file, variable indirection (`x=rm; $x -rf /`), `mongosh`/`redis-cli` piped/dynamic forms, cloud-CLI release tracks and config-driven invocations, and recursion past 8 levels. If you need a hard boundary, run the agent in a container, VM, or with credentials that cannot do the damage in the first place. Treat RecallSafe's guardrails as a seatbelt, not a lock.
 
 ## Requirements
 

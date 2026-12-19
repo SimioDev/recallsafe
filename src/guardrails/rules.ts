@@ -76,6 +76,8 @@ const GIT_PUSH_FORCE_FLAG = String.raw`(?:--force(?:-with-lease)?\b|${GIT_SHORT_
 
 const GIT_FORCE_PUSH_MAIN = String.raw`\bgit\s+push\b(?=[^&;|\n]*${GIT_PUSH_FORCE_FLAG})(?=[^&;|\n]*${GIT_PROTECTED_BRANCH_REF})`;
 
+const GIT_PUSH_REFSPEC_PROTECTED = String.raw`\bgit\s+push\b[^&;|\n]*\s(?:\+(?:[\w.\/-]*:)?|:|(?:--delete|-d)\s+(?:[\w.-]+\s+)?)(?:refs\/heads\/)?${GIT_PROTECTED_BRANCH_NAMES}(?=[\s;&|()<>]|$)`;
+
 // Recursive/force flags, either combined in one token (-rf, -fr, --recursive,
 // --force) or passed as separate tokens (-r ... -f, in either order).
 const RM_RECURSIVE_FLAG = String.raw`(?:-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\b|-[a-zA-Z]*f[a-zA-Z]*r[a-zA-Z]*\b|--recursive\b|-r\b)`;
@@ -87,9 +89,15 @@ const RM_FORCE_FLAG = String.raw`(?:-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\b|-[a-zA-Z]*f
 // before round 8, because [\w.-]* never crosses a second `/`.
 const RM_RF_TARGET = String.raw`(?:\/(?:[\w.-]*\/?\*?)?|~\/?(?:\.?\*)?|\$\{?HOME\}?\/?(?:\.?\*)?)`;
 
-const RM_RF_ROOT = String.raw`\brm\b(?=[^&;|\n]*${RM_RECURSIVE_FLAG})(?=[^&;|\n]*${RM_FORCE_FLAG})[^&;|\n]*\s${RM_RF_TARGET}(?=[\s;&|()<>]|$)`;
+const RM_RF_ROOT = String.raw`\brm\b(?=[^&;|\n]*${RM_RECURSIVE_FLAG})(?=[^&;|\n]*${RM_FORCE_FLAG})[^&;|\n]*\s${RM_RF_TARGET}(?=[\s;&|()<>'"\x60]|$)`;
 
-const TERRAFORM_DESTROY = String.raw`\bterraform\s+destroy\b`;
+const TERRAFORM_DESTROY = String.raw`\b(?:terraform|tofu)(?:\s+-chdir=\S+)?\s+destroy\b`;
+
+const TERRAFORM_APPLY_DESTROY = String.raw`\b(?:terraform|tofu)(?:\s+-chdir=\S+)?\s+apply\b[^&;|\n]*\s-destroy\b`;
+
+const FIND_DESTRUCTIVE_ROOT = String.raw`\bfind\s+(?:-[HLP]\s+)*(?:\/|~\/?|\$\{?HOME\}?\/?)(?=\s)[^&;|\n]*(?:-delete\b|-exec(?:dir)?\s+(?:\S*\/)?rm\b)`;
+
+const PIPE_TO_SHELL = String.raw`\b(?:curl|wget|base64)\b[^&;\n]*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:\S*\/)?(?:ba|z|da|k|a)?sh\b`;
 
 const DROP_TABLE_OR_DATABASE = String.raw`\bDROP\s+(?:TABLE|DATABASE)\b`;
 
@@ -440,6 +448,26 @@ export const DEFAULT_RULES: Rule[] = [
     pattern: RM_RF_ROOT,
     message:
       "rm -rf on a root-level path blocked: this can delete the filesystem. Target a specific subdirectory instead.",
+  },
+  {
+    pattern: GIT_PUSH_REFSPEC_PROTECTED,
+    message:
+      "git push of a +force or :delete refspec to main/master/develop/release blocked: this can overwrite or delete shared history. Push to a feature branch instead, or confirm explicitly.",
+  },
+  {
+    pattern: TERRAFORM_APPLY_DESTROY,
+    message:
+      "terraform apply -destroy blocked: this can tear down live infrastructure. Run terraform plan -destroy first and confirm explicitly.",
+  },
+  {
+    pattern: FIND_DESTRUCTIVE_ROOT,
+    message:
+      "find -delete/-exec rm on a root or home path blocked: this can delete the filesystem. Target a specific subdirectory instead.",
+  },
+  {
+    pattern: PIPE_TO_SHELL,
+    message:
+      "Piping downloaded or decoded content straight into a shell blocked: it runs code you have not read. Save it to a file, inspect it, then run it explicitly.",
   },
   {
     pattern: TERRAFORM_DESTROY,

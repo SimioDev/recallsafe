@@ -781,7 +781,8 @@ export function analyzeCommand(command: string, budget: Budget): Analysis {
   const { tokens } = lexRegion(chars, 0, chars.length, "top", 0);
   const { hidden, rev } = renderViews(chars, tokens);
   const surface: Surface = { chars, hidden };
-  const masked = chars.map((ch, k) => (hidden[k] === 0 ? ch : MASK)).join("");
+  const maskedChars = chars.map((ch, k) => (hidden[k] === 0 ? ch : MASK));
+  const masked = maskedChars.join("");
 
   for (const [from, to] of textSinkRanges(surface)) {
     maskRange(rev, from, to, false);
@@ -790,6 +791,7 @@ export function analyzeCommand(command: string, budget: Budget): Analysis {
 
   const executed: string[] = [];
   collectExecuted(tokens, executed);
+  collectShellHeredocs(chars, maskedChars, tokens, executed);
   const nested = new Set(executed);
   let exhausted = false;
   outer: for (const { names, allowPath, extract } of EXTRACTORS) {
@@ -807,6 +809,28 @@ export function analyzeCommand(command: string, budget: Budget): Analysis {
 
   return { tokens, masked, revealed, nested: [...nested], exhausted };
 }
+
+const SHELL_ON_LINE = /(?:^|[\s;&|(])(?:\S*\/)?(?:ba|z|da|k|a)?sh(?=[\s;&|)<>]|$)/;
+
+function collectShellHeredocs(chars: string[], masked: string[], tokens: Token[], into: string[]): void {
+  const ops = tokens.filter((t) => t.type === "heredoc-op");
+  const bodies = tokens.filter((t) => t.type === "heredoc-body");
+  for (let k = 0; k < Math.min(ops.length, bodies.length); k++) {
+    let from = ops[k].start;
+    while (from > 0 && chars[from - 1] !== "\n") {
+      from--;
+    }
+    let to = ops[k].end;
+    while (to < chars.length && chars[to] !== "\n") {
+      to++;
+    }
+    if (SHELL_ON_LINE.test(masked.slice(from, to).join(""))) {
+      into.push(chars.slice(bodies[k].start, bodies[k].end).join(""));
+    }
+  }
+}
+
+const IFS_EXPANSION = /\$\{IFS(?:[^}]*)\}|\$IFS\b/g;
 
 function checkAtDepth(
   rules: RegExp[],
@@ -826,7 +850,14 @@ function checkAtDepth(
   }
 
   const { masked, revealed, nested, exhausted } = analyzeCommand(command, budget);
-  const views = revealed === masked ? [masked] : [masked, revealed];
+  const base = revealed === masked ? [masked] : [masked, revealed];
+  const views = [...base];
+  for (const view of base) {
+    const spaced = view.replace(IFS_EXPANSION, " ");
+    if (spaced !== view) {
+      views.push(spaced);
+    }
+  }
   for (let r = 0; r < rules.length; r++) {
     if (views.some((view) => rules[r].test(view))) {
       return messages[r];

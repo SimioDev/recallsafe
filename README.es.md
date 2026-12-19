@@ -13,11 +13,11 @@ Guardarraíles de Bash, memoria semántica y seguimiento de cuota para Claude Co
 RecallSafe se apoya en tres pilares:
 
 1. **Guardarraíles de Bash configurables.** Antes de que Claude Code ejecute un comando Bash, RecallSafe lo revisa contra un conjunto de ~40 reglas en una docena de categorías. Si matchea, bloquea el comando con un mensaje explicando por qué; todo lo demás pasa sin tocarlo. Las reglas viven en un archivo YAML editable a mano, así que agregas lo que tu propia infra necesite.
-   - `kubectl`/escrituras en Docker Swarm, `git push --force` a main/master/develop/release, `git reset --hard`, `git clean -fd`, `rm -rf` sobre un path raíz
+   - `kubectl`/escrituras en Docker Swarm, `git push --force` (también refspecs `+main` y `:main`) a main/master/develop/release, `git reset --hard`, `git clean -fd`, `rm -rf` sobre un path raíz, `find` con `-delete`/`-exec rm` sobre `/` o `~`, `curl`/`wget`/`base64` canalizados a una shell
    - Filesystem/disco (`dd`/`mkfs`/`parted`/`sgdisk` sobre un dispositivo crudo), permisos (`chmod 777`, `chmod`/`chown` recursivo sobre un path raíz del sistema), destrucción de credenciales (`.ssh`/`.aws`/`.kube`/`.gnupg`/`.docker`)
    - Matar procesos (`kill -9`/`pkill`/`killall` sobre algo crítico), gestión de servicios (`systemctl`/`service` stop sobre un servicio crítico)
    - Docker plano + Helm (`docker system/volume prune`, `docker rm -f`/`rmi -f` sobre todo, `helm uninstall`), despublicar en registros de paquetes (`npm unpublish`/`cargo yank`/`gem yank`/`nuget delete`)
-   - CLIs de bases de datos (`redis-cli FLUSHALL`/`FLUSHDB`, `mongosh`/`mongo --eval` tirando una BD/colección, `mongorestore --drop`, `mysqladmin drop`), SQL crudo `DROP TABLE/DATABASE`, `terraform destroy`
+   - CLIs de bases de datos (`redis-cli FLUSHALL`/`FLUSHDB`, `mongosh`/`mongo --eval` tirando una BD/colección, `mongorestore --drop`, `mysqladmin drop`), SQL crudo `DROP TABLE/DATABASE`, `terraform destroy`/`apply -destroy` (y `tofu`)
    - CLI básico de nube (`aws s3 rm --recursive`/`rb --force`, `aws ec2 terminate-instances`, `aws rds delete-db-instance`, `gcloud compute/sql instances delete`, `az vm delete`, `az group delete`)
 
    Es cobertura sólida del día a día en categorías reales, no un motor de políticas enterprise de 100+ categorías; ver "Lo que los guardarraíles NO son" más abajo para los límites honestos. Claude Code no trae nada equivalente a esto hoy, y combinarlo con la memoria y el seguimiento de cuota de abajo en un solo paquete liviano es la parte genuinamente única.
@@ -74,7 +74,7 @@ El matching de guardarraíles maneja comillas, comentarios, heredocs y ejecució
 
 Los guardarraíles de Bash son una capa heurística de mejor esfuerzo pensada para atajar comandos destructivos *accidentales* tipeados por un agente de IA o un humano descuidado. **No son** un sandbox, **no son** un parser completo de shell, y **no son** una frontera de seguridad contra un actor deliberadamente adversarial que controla el texto del comando. Cualquiera que quiera pasar un comando destructivo por encima de un filtro de regex, puede.
 
-Gaps conocidos y aceptados (lista completa en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): texto redirigido a una shell por pipe (`echo 'rm -rf /' | sh`), armado de argumentos vía `xargs`/`find -exec`, correr un archivo de script externo, indirección de variables (`x=rm; $x -rf /`), formas por pipe/dinámicas de `mongosh`/`redis-cli`, release tracks y invocaciones dirigidas por config de CLIs de nube, y recursión más allá de 8 niveles. Si necesitas una frontera dura, corre el agente en un contenedor, VM, o con credenciales que no puedan hacer el daño de entrada. Trata los guardarraíles de RecallSafe como cinturón de seguridad, no como candado.
+Gaps conocidos y aceptados (lista completa en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): texto literal canalizado a una shell (`echo 'rm -rf /' | sh`; las descargas y el base64 hacia una shell sí se bloquean, y los heredocs que alimentan una shell se inspeccionan), armado de argumentos vía `xargs`, correr un archivo de script externo, indirección de variables (`x=rm; $x -rf /`), formas por pipe/dinámicas de `mongosh`/`redis-cli`, release tracks y invocaciones dirigidas por config de CLIs de nube, y recursión más allá de 8 niveles. Si necesitas una frontera dura, corre el agente en un contenedor, VM, o con credenciales que no puedan hacer el daño de entrada. Trata los guardarraíles de RecallSafe como cinturón de seguridad, no como candado.
 
 ## Requisitos
 
