@@ -4,7 +4,7 @@
   <img src="assets/logo.png" alt="RecallSafe" width="200">
 </p>
 
-🌐 [Read in English](README.md)
+🌐 [Read in English](README.md) | 🌍 [Sitio web](https://simiodev.github.io/recallsafe/es/)
 
 Guardarraíles de Bash, memoria semántica y seguimiento de cuota para Claude Code, todo corriendo como archivos locales en tu propia máquina. Una instalación, cero servicios externos: sin cuenta en la nube, sin vault, sin servidor que mantener, y nada que deje de funcionar el día que un proveedor decida cobrarlo.
 

@@ -4,7 +4,7 @@
   <img src="assets/logo.png" alt="RecallSafe" width="200">
 </p>
 
-🌐 [Leer en español](README.es.md)
+🌐 [Leer en español](README.es.md) | 🌍 [Website](https://simiodev.github.io/recallsafe/)
 
 Bash guardrails, semantic memory, and quota tracking for Claude Code, all running as local files on your own machine. One install, zero external services: no cloud account, no vault, no server to run, and nothing that stops working the day a vendor decides to paywall it.
 
