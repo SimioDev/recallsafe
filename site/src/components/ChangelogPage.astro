@@ -1,0 +1,51 @@
+---
+import { copy, type Lang } from "../i18n";
+import { inline } from "../lib";
+import { releases } from "../changelog";
+import SiteFooter from "./SiteFooter.astro";
+import SiteHeader from "./SiteHeader.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const c = copy[lang];
+const repo = "https://github.com/SimioDev/recallsafe";
+---
+
+<SiteHeader lang={lang} path="changelog/" />
+
+<main id="main" class="changelog">
+  <div class="wrap">
+    <h1>{c.changelog.title}</h1>
+    <p class="lede">{c.changelog.lead}</p>
+    {lang !== "en" && <p class="cl-note">{c.changelog.note}</p>}
+
+    <ol class="releases">
+      {releases.map((release, index) => (
+        <li class="release-entry" id={`v${release.version}`}>
+          <div class="release-head">
+            <h2>
+              <a href={`#v${release.version}`}>{release.version}</a>
+            </h2>
+            {index === 0 && <span class="badge">{c.changelog.latest}</span>}
+            <time datetime={release.date}>{release.date}</time>
+            <a class="npm-ref" href={`https://www.npmjs.com/package/recallsafe/v/${release.version}`}>{c.changelog.viewOnNpm}</a>
+            <a class="npm-ref" href={`${repo}/releases/tag/v${release.version}`}>GitHub</a>
+          </div>
+          {release.sections.map((section) => (
+            <div class="release-section">
+              <h3>{c.changelog.sections[section.title] ?? section.title}</h3>
+              <ul>
+                {section.items.map((item) => <li set:html={inline(item)} />)}
+              </ul>
+            </div>
+          ))}
+        </li>
+      ))}
+    </ol>
+  </div>
+</main>
+
+<SiteFooter lang={lang} />

@@ -4,9 +4,10 @@ import { pagePath } from "../lib";
 
 interface Props {
   lang: Lang;
+  path?: string;
 }
 
-const { lang } = Astro.props;
+const { lang, path = "" } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const names: Record<Lang, string> = { en: "English", es: "Español", fr: "Français" };
 ---
@@ -14,7 +15,7 @@ const names: Record<Lang, string> = { en: "English", es: "Español", fr: "Franç
 <nav class="langs" aria-label={copy[lang].nav.language}>
   {LANGS.map((l) => (
     <a
-      href={pagePath(base, l)}
+      href={pagePath(base, l, path)}
       hreflang={copy[l].htmlLang}
       lang={copy[l].htmlLang}
       aria-current={l === lang ? "page" : undefined}

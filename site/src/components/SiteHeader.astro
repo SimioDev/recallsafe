@@ -1,0 +1,35 @@
+---
+import { copy, type Lang } from "../i18n";
+import { pagePath } from "../lib";
+import LangSwitch from "./LangSwitch.astro";
+
+interface Props {
+  lang: Lang;
+  path?: string;
+}
+
+const { lang, path = "" } = Astro.props;
+const c = copy[lang];
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const repo = "https://github.com/SimioDev/recallsafe";
+---
+
+<a class="skip" href="#main">{c.skip}</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href={pagePath(base, lang)}>
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+        <path d="M16 2 4 7v8c0 7.2 5 13.2 12 15 7-1.8 12-7.8 12-15V7z" fill="#2140ff"></path>
+        <path d="m10.5 16.2 4 4 7.2-8.2" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="square"></path>
+      </svg>
+      <span>RecallSafe</span>
+    </a>
+    <div class="top-links">
+      <a class="changelog-link" href={pagePath(base, lang, "changelog/")}>{c.changelog.nav}</a>
+      <a href={repo}>{c.nav.github}</a>
+      <a class="npm-link" href="https://www.npmjs.com/package/recallsafe">{c.nav.npm}</a>
+      <LangSwitch lang={lang} path={path} />
+    </div>
+  </div>
+</header>

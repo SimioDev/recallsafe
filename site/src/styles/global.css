@@ -861,3 +861,120 @@ section h2 {
     display: none;
   }
 }
+
+.release {
+  display: inline-block;
+  margin: 1.4rem 0 0 1.5rem;
+  padding: 0.25rem 0.7rem;
+  background: var(--wash);
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+
+.release strong {
+  font-family: var(--mono);
+  color: var(--blue);
+}
+
+.release:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.release:hover strong {
+  color: #fff;
+}
+
+.changelog {
+  padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(3rem, 7vw, 6rem);
+}
+
+.cl-note {
+  margin-top: 0.6rem;
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+}
+
+.releases {
+  list-style: none;
+  margin: clamp(2rem, 4vw, 3rem) 0 0;
+  padding: 0;
+  display: grid;
+  gap: clamp(2.5rem, 5vw, 3.5rem);
+}
+
+.release-entry {
+  border-left: 8px solid var(--blue);
+  padding-left: clamp(1rem, 3vw, 1.75rem);
+  scroll-margin-top: 1.5rem;
+}
+
+.release-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1.1rem;
+}
+
+.release-head h2 {
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+  font-weight: 760;
+  letter-spacing: -0.03em;
+}
+
+.release-head h2 a {
+  text-decoration: none;
+}
+
+.badge {
+  background: var(--blue);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.15rem 0.6rem;
+}
+
+.release-head time {
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 0.9rem;
+}
+
+.npm-ref {
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--blue);
+}
+
+.release-section {
+  margin-top: 1.4rem;
+}
+
+.release-section h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.release-section ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.55rem;
+  max-width: 46rem;
+}
+
+.release-section li::marker {
+  color: var(--blue);
+}
+
+.release-section a {
+  text-underline-offset: 3px;
+  text-decoration-color: var(--blue);
+}
+
+@media (max-width: 640px) {
+  .top-links > a.changelog-link {
+    display: none;
+  }
+}

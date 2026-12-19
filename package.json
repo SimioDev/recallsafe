@@ -1,7 +1,7 @@
 {
   "name": "recallsafe",
-  "version": "0.2.0",
-  "description": "Bash guardrails, persistent memory and quota tracking for Claude Code, fully local",
+  "version": "0.3.0",
+  "description": "Bash guardrails for AI coding agents (Claude Code, Cursor, opencode), plus memory and quota tracking for Claude Code, fully local",
   "keywords": [
     "claude-code",
     "claude",
@@ -9,11 +9,16 @@
     "memory",
     "guardrails",
     "quota",
-    "hooks"
+    "hooks",
+    "cursor",
+    "opencode",
+    "ai-agents",
+    "security",
+    "safety"
   ],
   "author": "SimioDev",
   "license": "MIT",
-  "homepage": "https://github.com/SimioDev/recallsafe#readme",
+  "homepage": "https://simiodev.github.io/recallsafe/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SimioDev/recallsafe.git"

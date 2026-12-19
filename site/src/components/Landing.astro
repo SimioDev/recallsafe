@@ -1,7 +1,9 @@
 ---
 import { copy, RULES_YAML, type Lang } from "../i18n";
 import { DEMO_CHIPS, inline, pagePath } from "../lib";
-import LangSwitch from "./LangSwitch.astro";
+import { latest } from "../changelog";
+import SiteFooter from "./SiteFooter.astro";
+import SiteHeader from "./SiteHeader.astro";
 
 interface Props {
   lang: Lang;
@@ -13,24 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const repo = "https://github.com/SimioDev/recallsafe";
 ---
 
-<a class="skip" href="#main">{c.skip}</a>
-
-<header class="top">
-  <div class="wrap top-row">
-    <a class="brand" href={pagePath(base, lang)}>
-      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-        <path d="M16 2 4 7v8c0 7.2 5 13.2 12 15 7-1.8 12-7.8 12-15V7z" fill="#2140ff"></path>
-        <path d="m10.5 16.2 4 4 7.2-8.2" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="square"></path>
-      </svg>
-      <span>RecallSafe</span>
-    </a>
-    <div class="top-links">
-      <a href={repo}>{c.nav.github}</a>
-      <a class="npm-link" href="https://www.npmjs.com/package/recallsafe">{c.nav.npm}</a>
-      <LangSwitch lang={lang} />
-    </div>
-  </div>
-</header>
+<SiteHeader lang={lang} />
 
 <main id="main">
   <section class="hero">
@@ -44,6 +29,7 @@ const repo = "https://github.com/SimioDev/recallsafe";
           <button type="button" class="copy" data-copy="#install-cmd" data-copied={c.hero.copied}>{c.hero.copy}</button>
         </div>
         <a class="textlink" href={repo}>{c.hero.repo}</a>
+        <a class="release" href={pagePath(base, lang, "changelog/")}>{c.changelog.latest} <strong>{latest.version}</strong></a>
       </div>
 
       <div class="demo">
@@ -180,16 +166,7 @@ const repo = "https://github.com/SimioDev/recallsafe";
   </section>
 </main>
 
-<footer class="foot">
-  <div class="wrap foot-row">
-    <p class="foot-tag"><strong>RecallSafe</strong> {c.footer.tagline}</p>
-    <nav aria-label="Footer">
-      <a href={`${repo}/issues`}>{c.footer.issues}</a>
-      <a href={`${repo}/blob/main/CONTRIBUTING.md`}>{c.footer.contributing}</a>
-      <a href={`${repo}/blob/main/LICENSE`}>{c.footer.license}</a>
-    </nav>
-  </div>
-</footer>
+<SiteFooter lang={lang} />
 
 <script>
   import "../scripts/demo";

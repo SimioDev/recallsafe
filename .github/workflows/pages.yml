@@ -6,6 +6,8 @@ on:
     paths:
       - "site/**"
       - "src/guardrails/**"
+      - "CHANGELOG.md"
+      - "package.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

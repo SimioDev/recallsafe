@@ -9,6 +9,17 @@ export interface Copy {
   skip: string;
   nav: { github: string; npm: string; language: string };
   ogLocale: string;
+  changelog: {
+    nav: string;
+    title: string;
+    lead: string;
+    note: string;
+    metaTitle: string;
+    metaDescription: string;
+    latest: string;
+    viewOnNpm: string;
+    sections: Record<string, string>;
+  };
   hero: {
     h1: string;
     sub: string;
@@ -82,6 +93,18 @@ export const copy: Record<Lang, Copy> = {
     skip: "Skip to content",
     nav: { github: "GitHub", npm: "npm", language: "Language" },
     ogLocale: "en_US",
+    changelog: {
+      nav: "Changelog",
+      title: "Changelog",
+      lead: "What changed in each release of RecallSafe.",
+      note: "Release notes are written in English.",
+      metaTitle: "RecallSafe changelog: what changed in each version",
+      metaDescription:
+        "Release notes for every RecallSafe version: new guardrail rules, fixes and supported agents.",
+      latest: "Latest release",
+      viewOnNpm: "View on npm",
+      sections: { Added: "Added", Changed: "Changed", Fixed: "Fixed", Removed: "Removed", Security: "Security" },
+    },
     hero: {
       h1: "RecallSafe stops Claude Code before it breaks something.",
       sub: "Every Bash command Claude Code wants to run is checked against your local rules first. The destructive ones are blocked, with the reason. Nothing leaves your machine.",
@@ -259,6 +282,18 @@ export const copy: Record<Lang, Copy> = {
     skip: "Saltar al contenido",
     nav: { github: "GitHub", npm: "npm", language: "Idioma" },
     ogLocale: "es_ES",
+    changelog: {
+      nav: "Changelog",
+      title: "Historial de cambios",
+      lead: "Qué cambió en cada versión de RecallSafe.",
+      note: "Las notas de versión están en inglés.",
+      metaTitle: "Historial de cambios de RecallSafe: qué cambió en cada versión",
+      metaDescription:
+        "Notas de cada versión de RecallSafe: nuevas reglas de guardarraíles, correcciones y agentes compatibles.",
+      latest: "Última versión",
+      viewOnNpm: "Ver en npm",
+      sections: { Added: "Añadido", Changed: "Cambiado", Fixed: "Corregido", Removed: "Eliminado", Security: "Seguridad" },
+    },
     hero: {
       h1: "RecallSafe frena a Claude Code antes de que rompa algo.",
       sub: "Cada comando Bash que Claude Code quiere ejecutar se revisa primero contra tus reglas locales. Los destructivos se bloquean, con el motivo. Nada sale de tu máquina.",
@@ -436,6 +471,18 @@ export const copy: Record<Lang, Copy> = {
     skip: "Aller au contenu",
     nav: { github: "GitHub", npm: "npm", language: "Langue" },
     ogLocale: "fr_FR",
+    changelog: {
+      nav: "Changelog",
+      title: "Journal des modifications",
+      lead: "Ce qui a changé dans chaque version de RecallSafe.",
+      note: "Les notes de version sont rédigées en anglais.",
+      metaTitle: "Changelog RecallSafe : les changements de chaque version",
+      metaDescription:
+        "Notes de chaque version de RecallSafe : nouvelles règles, correctifs et agents pris en charge.",
+      latest: "Dernière version",
+      viewOnNpm: "Voir sur npm",
+      sections: { Added: "Ajouté", Changed: "Modifié", Fixed: "Corrigé", Removed: "Supprimé", Security: "Sécurité" },
+    },
     hero: {
       h1: "RecallSafe arrête Claude Code avant qu'il ne casse quelque chose.",
       sub: "Chaque commande Bash que Claude Code veut exécuter est d'abord vérifiée par rapport à vos règles locales. Les commandes destructrices sont bloquées, avec la raison. Rien ne quitte votre machine.",

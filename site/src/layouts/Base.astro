@@ -8,20 +8,24 @@ import { pageUrl } from "../lib";
 
 interface Props {
   lang: Lang;
+  page?: "home" | "changelog";
 }
 
-const { lang } = Astro.props;
+const { lang, page = "home" } = Astro.props;
 const c = copy[lang];
+const path = page === "changelog" ? "changelog/" : "";
+const title = page === "changelog" ? c.changelog.metaTitle : c.title;
+const description = page === "changelog" ? c.changelog.metaDescription : c.description;
 const site = Astro.site!;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-const url = pageUrl(site, base, lang);
+const url = pageUrl(site, base, lang, path);
 const image = new URL(`${base}/og.png`, site).href;
 const repo = "https://github.com/SimioDev/recallsafe";
 const npmUrl = "https://www.npmjs.com/package/recallsafe";
 const siteId = `${pageUrl(site, base, "en")}#website`;
 const appId = `${pageUrl(site, base, "en")}#software`;
 
-const graph = {
+const homeGraph = {
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -79,6 +83,29 @@ const graph = {
     },
   ],
 };
+const changelogGraph = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": `${url}#webpage`,
+      url,
+      name: title,
+      description,
+      inLanguage: c.htmlLang,
+      isPartOf: { "@id": siteId },
+      about: { "@id": appId },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "RecallSafe", item: pageUrl(site, base, lang) },
+        { "@type": "ListItem", position: 2, name: c.changelog.title, item: url },
+      ],
+    },
+  ],
+};
+const graph = page === "changelog" ? changelogGraph : homeGraph;
 ---
 
 <!doctype html>
@@ -86,23 +113,23 @@ const graph = {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{c.title}</title>
-    <meta name="description" content={c.description} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="author" content="SimioDev" />
     <meta name="theme-color" content="#f3f4ef" />
     <meta name="color-scheme" content="light" />
     <link rel="canonical" href={url} />
-    {LANGS.map((l) => <link rel="alternate" hreflang={copy[l].htmlLang} href={pageUrl(site, base, l)} />)}
-    <link rel="alternate" hreflang="x-default" href={pageUrl(site, base, "en")} />
+    {LANGS.map((l) => <link rel="alternate" hreflang={copy[l].htmlLang} href={pageUrl(site, base, l, path)} />)}
+    <link rel="alternate" hreflang="x-default" href={pageUrl(site, base, "en", path)} />
     <link rel="alternate" type="text/plain" href={`${base}/llms.txt`} title="LLM-friendly summary" />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
     <link rel="preload" href={bricolageFont} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={hankenFont} as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="RecallSafe" />
-    <meta property="og:title" content={c.title} />
-    <meta property="og:description" content={c.description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
     <meta property="og:url" content={url} />
     <meta property="og:locale" content={c.ogLocale} />
     {LANGS.filter((l) => l !== lang).map((l) => <meta property="og:locale:alternate" content={copy[l].ogLocale} />)}
@@ -111,8 +138,8 @@ const graph = {
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content={c.hero.h1} />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={c.title} />
-    <meta name="twitter:description" content={c.description} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={image} />
     <script type="application/ld+json" set:html={JSON.stringify(graph)} />
   </head>
