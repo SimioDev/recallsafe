@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pc from "picocolors";
 import { getRecallSafeDir } from "./config/paths.js";
-import { runInit, runInitCursor } from "./commands/init.js";
+import { runInit, runInitCursor, runInitOpencode } from "./commands/init.js";
 import { runStatus } from "./commands/status.js";
 import { runRulesEdit } from "./commands/rulesEdit.js";
 import { CHECK_FORMATS, handleCheck, type CheckFormat } from "./hooks/check.js";
@@ -103,6 +103,7 @@ function helpText(): string {
     "Commands:",
     "  init         Install RecallSafe hooks into ~/.claude/settings.json",
     "  init --agent cursor   Install the guardrail hook into ~/.cursor/hooks.json",
+    "  init --agent opencode Install the guardrail plugin into ~/.config/opencode/plugins/",
     "  check        Check one command (stdin) against the rules. --format plain|claude|cursor",
     "  status       Show memory, quota, and guardrail rule status",
     "  rules edit   Open ~/.recallsafe/rules.yaml in $EDITOR",
@@ -151,6 +152,19 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<void> {
     console.log(
       `${pc.green("RecallSafe guardrails registered for Cursor.")} Hook merged into ${hooksPath}.\n\n` +
         `Next: restart Cursor, then ask the agent to run ${pc.bold("terraform destroy")} ` +
+        `(harmless even if terraform isn't installed). Memory and quota tracking are ` +
+        `Claude Code only for now.`,
+    );
+    return;
+  }
+
+  if (command === "init" && flagValue(argv, "--agent") === "opencode") {
+    const configHome = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? "", ".config");
+    const pluginPath = join(configHome, "opencode", "plugins", "recallsafe.ts");
+    runInitOpencode(pluginPath);
+    console.log(
+      `${pc.green("RecallSafe guardrails registered for opencode.")} Plugin written to ${pluginPath}.\n\n` +
+        `Next: restart opencode, then ask the agent to run ${pc.bold("terraform destroy")} ` +
         `(harmless even if terraform isn't installed). Memory and quota tracking are ` +
         `Claude Code only for now.`,
     );

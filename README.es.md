@@ -52,6 +52,19 @@ recallsafe --help       # lista de comandos
 
 `recallsafe init` chequea, después de mezclar los hooks, si `recallsafe` realmente resuelve en tu PATH real (vía `which recallsafe`) e imprime una advertencia fuerte, sin fallar el comando, si no va a ser resoluble para futuras invocaciones de hook, apuntándote de vuelta al paso de instalación global de arriba.
 
+## Usa los guardarraíles con otros agentes (beta)
+
+El motor de guardarraíles no depende de Claude Code. La memoria y el registro de cuota sí, así que por ahora siguen siendo solo para Claude Code.
+
+```bash
+recallsafe init --agent cursor     # registra un hook beforeShellExecution en ~/.cursor/hooks.json
+recallsafe init --agent opencode   # escribe un plugin en ~/.config/opencode/plugins/recallsafe.ts
+```
+
+Cualquier otro agente que pueda ejecutar un comando antes de correr un comando de shell puede llamar a `recallsafe check` directamente: lee el comando por stdin y sale con código 2 y el motivo por stderr cuando una regla coincide (`--format cursor` y `--format claude` leen el JSON de cada agente).
+
+Estos adaptadores siguen el contrato de hooks documentado de cada herramienta y están cubiertos por tests que simulan cómo los llama el agente. Aún no se han verificado dentro de las apps reales de Cursor y opencode, así que tómalos como beta y [cuéntanos qué ves](https://github.com/SimioDev/recallsafe/issues).
+
 ## Verlo bloquear algo
 
 Arranca una sesión nueva de Claude Code (los hooks solo aplican de ahí en adelante) en cualquier directorio, y pídele que corra un comando destructivo, por ejemplo `terraform destroy` (inofensivo probarlo aunque no tengas `terraform` instalado). Vas a ver algo como:

@@ -205,7 +205,7 @@ export const copy: Record<Lang, Copy> = {
           text: "Ask it to run `terraform destroy`. It is harmless to try even if Terraform is not installed.",
         },
       ],
-      note: "Works with Claude Code only. Needs Node 22.12 or later.",
+      note: "Full support for Claude Code. Guardrails also work with Cursor and opencode (beta). Needs Node 22.12 or later.",
     },
     faq: {
       h2: "Questions people ask",
@@ -215,8 +215,8 @@ export const copy: Record<Lang, Copy> = {
           a: "RecallSafe is an open-source command-line tool for Claude Code. It checks every Bash command Claude Code wants to run against local rules and blocks the destructive ones, remembers what you worked on across sessions, and keeps a local history of your token usage. It runs on your own machine.",
         },
         {
-          q: "Does it work with Cursor, Codex or other coding agents?",
-          a: "No. RecallSafe works with Claude Code only, because it depends on Claude Code's hook system and reads its session transcripts.",
+          q: "Does it work with Cursor, opencode or other coding agents?",
+          a: "The guardrails do, in beta: run recallsafe init --agent cursor or --agent opencode, or call recallsafe check from any agent that can run a command before a shell command. Memory and quota tracking still work with Claude Code only, because they read its session transcripts.",
         },
         {
           q: "Does RecallSafe send my commands or code anywhere?",
@@ -382,7 +382,7 @@ export const copy: Record<Lang, Copy> = {
           text: "Pídele que corra `terraform destroy`. Es inofensivo probarlo aunque no tengas Terraform instalado.",
         },
       ],
-      note: "Funciona solo con Claude Code. Requiere Node 22.12 o superior.",
+      note: "Soporte completo para Claude Code. Los guardarraíles también funcionan con Cursor y opencode (beta). Requiere Node 22.12 o superior.",
     },
     faq: {
       h2: "Preguntas frecuentes",
@@ -392,8 +392,8 @@ export const copy: Record<Lang, Copy> = {
           a: "RecallSafe es una herramienta de línea de comandos de código abierto para Claude Code. Revisa cada comando Bash que Claude Code quiere ejecutar contra reglas locales y bloquea los destructivos, recuerda en qué trabajaste entre sesiones y lleva un historial local de tu consumo de tokens. Funciona en tu propia máquina.",
         },
         {
-          q: "¿Funciona con Cursor, Codex u otros agentes de código?",
-          a: "No. RecallSafe funciona solo con Claude Code, porque depende de su sistema de hooks y lee sus transcripts de sesión.",
+          q: "¿Funciona con Cursor, opencode u otros agentes de código?",
+          a: "Los guardarraíles sí, en beta: ejecuta recallsafe init --agent cursor o --agent opencode, o llama a recallsafe check desde cualquier agente que pueda ejecutar un comando antes de un comando de shell. La memoria y el registro de cuota siguen funcionando solo con Claude Code, porque leen sus transcripts de sesión.",
         },
         {
           q: "¿RecallSafe envía mis comandos o mi código a algún lado?",
@@ -559,7 +559,7 @@ export const copy: Record<Lang, Copy> = {
           text: "Demandez-lui d'exécuter `terraform destroy`. Sans danger, même si Terraform n'est pas installé.",
         },
       ],
-      note: "Fonctionne uniquement avec Claude Code. Nécessite Node 22.12 ou supérieur.",
+      note: "Prise en charge complète de Claude Code. Les garde-fous fonctionnent aussi avec Cursor et opencode (bêta). Nécessite Node 22.12 ou supérieur.",
     },
     faq: {
       h2: "Questions fréquentes",
@@ -569,8 +569,8 @@ export const copy: Record<Lang, Copy> = {
           a: "RecallSafe est un outil en ligne de commande open source pour Claude Code. Il vérifie chaque commande Bash que Claude Code veut exécuter selon des règles locales et bloque les commandes destructrices, se souvient de ce sur quoi vous avez travaillé d'une session à l'autre et tient un historique local de votre consommation de tokens. Il fonctionne sur votre propre machine.",
         },
         {
-          q: "Fonctionne-t-il avec Cursor, Codex ou d'autres agents de code ?",
-          a: "Non. RecallSafe fonctionne uniquement avec Claude Code, car il dépend de son système de hooks et lit ses transcripts de session.",
+          q: "Fonctionne-t-il avec Cursor, opencode ou d'autres agents de code ?",
+          a: "Les garde-fous, oui, en bêta : exécutez recallsafe init --agent cursor ou --agent opencode, ou appelez recallsafe check depuis tout agent capable d'exécuter une commande avant une commande shell. La mémoire et le suivi du quota ne fonctionnent encore qu'avec Claude Code, car ils lisent ses transcripts de session.",
         },
         {
           q: "RecallSafe envoie-t-il mes commandes ou mon code quelque part ?",

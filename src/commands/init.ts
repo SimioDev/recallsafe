@@ -11,6 +11,7 @@ import {
 import { dirname } from "node:path";
 import pc from "picocolors";
 import { ensureInitialized } from "../config/paths.js";
+import { OPENCODE_PLUGIN_SOURCE } from "../adapters/opencodePlugin.js";
 import { mergeCursorHook } from "../config/cursorHooks.js";
 import { mergeHookEntry } from "../config/settingsMerge.js";
 
@@ -105,6 +106,16 @@ export function runInitCursor(
   writeJsonSafely(hooksPath, mergeCursorHook(initial));
   ensureInitialized();
   warnIfNotOnPath(checkResolvable, "hook");
+}
+
+export function runInitOpencode(
+  pluginPath: string,
+  checkResolvable: () => boolean = isRecallSafeOnPath,
+): void {
+  mkdirSync(dirname(pluginPath), { recursive: true });
+  writeFileSync(pluginPath, OPENCODE_PLUGIN_SOURCE);
+  ensureInitialized();
+  warnIfNotOnPath(checkResolvable, "plugin");
 }
 
 export function runInit(

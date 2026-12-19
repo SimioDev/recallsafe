@@ -52,6 +52,19 @@ recallsafe --help       # command list
 
 `recallsafe init` checks, after merging the hooks, whether `recallsafe` actually resolves on your real PATH (via `which recallsafe`) and prints a loud warning, without failing the command, if it won't be resolvable for future hook invocations, pointing you back at the global-install step above.
 
+## Use the guardrails with other agents (beta)
+
+The guardrail engine does not depend on Claude Code. Memory and quota tracking still do, so for now they stay Claude Code only.
+
+```bash
+recallsafe init --agent cursor     # registers a beforeShellExecution hook in ~/.cursor/hooks.json
+recallsafe init --agent opencode   # writes a plugin to ~/.config/opencode/plugins/recallsafe.ts
+```
+
+Any other agent that can run a command before a shell command executes can call `recallsafe check` directly: it reads the command from stdin and exits with code 2 and the reason on stderr when a rule matches (`--format cursor` and `--format claude` read each agent's JSON payload instead).
+
+These adapters follow each tool's documented hook contract and are covered by tests that simulate how the agent calls them. They have not yet been verified inside the real Cursor and opencode apps, so treat them as beta and [report what you see](https://github.com/SimioDev/recallsafe/issues).
+
 ## See it block something
 
 Start a new Claude Code session (hooks only apply going forward) in any directory, and ask it to run a destructive command, for example `terraform destroy` (harmless to try even if `terraform` isn't installed on your machine). You'll see something like:
