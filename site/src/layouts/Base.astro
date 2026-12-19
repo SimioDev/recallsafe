@@ -1,9 +1,10 @@
 ---
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/hanken-grotesk";
-import "@fontsource-variable/jetbrains-mono";
 import "../styles/global.css";
-import { copy, type Lang } from "../i18n";
+import bricolageFont from "../fonts/bricolage-grotesque-latin-wght-normal.woff2?url";
+import hankenFont from "../fonts/hanken-grotesk-latin-wght-normal.woff2?url";
+import pkg from "../../../package.json";
+import { copy, LANGS, type Lang } from "../i18n";
+import { pageUrl } from "../lib";
 
 interface Props {
   lang: Lang;
@@ -11,10 +12,73 @@ interface Props {
 
 const { lang } = Astro.props;
 const c = copy[lang];
+const site = Astro.site!;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-const canonical = new URL(lang === "en" ? `${base}/` : `${base}/es/`, Astro.site).href;
-const alternateEn = new URL(`${base}/`, Astro.site).href;
-const alternateEs = new URL(`${base}/es/`, Astro.site).href;
+const url = pageUrl(site, base, lang);
+const image = new URL(`${base}/og.png`, site).href;
+const repo = "https://github.com/SimioDev/recallsafe";
+const npmUrl = "https://www.npmjs.com/package/recallsafe";
+const siteId = `${pageUrl(site, base, "en")}#website`;
+const appId = `${pageUrl(site, base, "en")}#software`;
+
+const graph = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": siteId,
+      url: pageUrl(site, base, "en"),
+      name: "RecallSafe",
+      inLanguage: LANGS.map((l) => copy[l].htmlLang),
+      publisher: { "@type": "Person", name: "SimioDev", url: "https://github.com/SimioDev" },
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": appId,
+      name: "RecallSafe",
+      description: copy.en.description,
+      url: pageUrl(site, base, "en"),
+      image,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Any system with Node.js 22.12 or later",
+      softwareVersion: pkg.version,
+      softwareRequirements: "Claude Code, Node.js 22.12 or later",
+      license: "https://opensource.org/licenses/MIT",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      downloadUrl: npmUrl,
+      installUrl: npmUrl,
+      sameAs: [repo, npmUrl],
+      author: { "@type": "Person", name: "SimioDev", url: "https://github.com/SimioDev" },
+      featureList: [
+        "Blocks destructive Bash commands in Claude Code using editable local rules",
+        "Semantic memory across Claude Code sessions with a local ONNX model",
+        "Local token usage history with a weekly pacing signal",
+      ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": `${url}#webpage`,
+      url,
+      name: c.title,
+      description: c.description,
+      inLanguage: c.htmlLang,
+      isPartOf: { "@id": siteId },
+      about: { "@id": appId },
+      primaryImageOfPage: { "@type": "ImageObject", url: image, width: 1200, height: 630 },
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${url}#faq`,
+      inLanguage: c.htmlLang,
+      mainEntity: c.faq.items.map((item) => ({
+        "@type": "Question",
+        name: item.q,
+        acceptedAnswer: { "@type": "Answer", text: item.a },
+      })),
+    },
+  ],
+};
 ---
 
 <!doctype html>
@@ -24,18 +88,33 @@ const alternateEs = new URL(`${base}/es/`, Astro.site).href;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{c.title}</title>
     <meta name="description" content={c.description} />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="SimioDev" />
     <meta name="theme-color" content="#f3f4ef" />
-    <link rel="canonical" href={canonical} />
-    <link rel="alternate" hreflang="en" href={alternateEn} />
-    <link rel="alternate" hreflang="es" href={alternateEs} />
-    <link rel="alternate" hreflang="x-default" href={alternateEn} />
+    <meta name="color-scheme" content="light" />
+    <link rel="canonical" href={url} />
+    {LANGS.map((l) => <link rel="alternate" hreflang={copy[l].htmlLang} href={pageUrl(site, base, l)} />)}
+    <link rel="alternate" hreflang="x-default" href={pageUrl(site, base, "en")} />
+    <link rel="alternate" type="text/plain" href={`${base}/llms.txt`} title="LLM-friendly summary" />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <link rel="preload" href={bricolageFont} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={hankenFont} as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RecallSafe" />
     <meta property="og:title" content={c.title} />
     <meta property="og:description" content={c.description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL(`${base}/og.png`, Astro.site).href} />
+    <meta property="og:url" content={url} />
+    <meta property="og:locale" content={c.ogLocale} />
+    {LANGS.filter((l) => l !== lang).map((l) => <meta property="og:locale:alternate" content={copy[l].ogLocale} />)}
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={c.hero.h1} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={c.title} />
+    <meta name="twitter:description" content={c.description} />
+    <meta name="twitter:image" content={image} />
+    <script type="application/ld+json" set:html={JSON.stringify(graph)} />
   </head>
   <body>
     <slot />

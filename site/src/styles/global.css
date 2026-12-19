@@ -1,3 +1,27 @@
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Hanken Grotesk Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("../fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
 :root {
   --paper: #f3f4ef;
   --paper-deep: #e9eae1;
@@ -124,28 +148,51 @@ code {
   text-decoration: none;
 }
 
-.top nav {
+.top-links {
   display: flex;
-  gap: clamp(1rem, 3vw, 2rem);
-  font-weight: 500;
-  font-size: 1rem;
+  align-items: center;
+  gap: clamp(0.9rem, 3vw, 2rem);
 }
 
-.top nav a {
+.top-links > a {
   text-decoration: none;
+  font-weight: 500;
   padding-block: 0.3rem;
   border-bottom: 2px solid transparent;
 }
 
-.top nav a:hover {
+.top-links > a:hover {
   border-bottom-color: var(--blue);
 }
 
-.top nav .lang {
+.langs {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.langs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.5rem;
+  border: 2px solid transparent;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+}
+
+.langs a:hover {
+  border-color: var(--ink);
+}
+
+.langs a[aria-current="page"] {
   background: var(--ink);
   color: var(--paper);
-  padding: 0.3rem 0.8rem;
-  border-bottom: 0;
+}
+
+.langs svg {
+  box-shadow: 0 0 0 1px rgb(16 26 61 / 0.25);
 }
 
 /* hero */
@@ -751,5 +798,66 @@ section h2 {
 
   .term {
     box-shadow: 8px 8px 0 var(--blue);
+  }
+}
+
+.faq {
+  background: var(--wash);
+  padding-block: clamp(3rem, 7vw, 6rem);
+}
+
+.faq-list {
+  margin: clamp(2rem, 4vw, 3rem) 0 0;
+  display: grid;
+  gap: 2.25rem clamp(2rem, 5vw, 4rem);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 860px) {
+  .faq-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.faq-item h3 {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.faq-item p {
+  margin-top: 0.5rem;
+  max-width: 36rem;
+}
+
+.catches,
+.how,
+.extras,
+.limits,
+.install,
+.faq {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
+@media (max-width: 640px) {
+  .langs a span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .langs a {
+    padding: 0.4rem;
+  }
+
+  .brand span {
+    font-size: 1.15rem;
+  }
+
+  .top-links > a.npm-link {
+    display: none;
   }
 }

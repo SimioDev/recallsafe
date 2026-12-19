@@ -1,0 +1,67 @@
+import type { APIRoute } from "astro";
+import { copy } from "../i18n";
+import { pageUrl } from "../lib";
+
+export const GET: APIRoute = ({ site }) => {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const c = copy.en;
+  const repo = "https://github.com/SimioDev/recallsafe";
+  const parts: string[] = [
+    "# RecallSafe",
+    "",
+    `> ${c.description}`,
+    "",
+    `Source: ${pageUrl(site!, base, "en")} and ${repo}`,
+    "",
+    `## ${c.hero.h1}`,
+    "",
+    c.hero.sub,
+    "",
+    "Install: `npm install -g recallsafe`, then `recallsafe init`.",
+    "",
+    `## ${c.catches.h2}`,
+    "",
+    c.catches.lead,
+    "",
+    ...c.catches.groups.map((g) => `- **${g.name}:** ${g.items}`),
+    "",
+    `Benchmark: ${c.catches.proof.map((p) => `${p.big} ${p.small}`).join("; ")}.`,
+    "",
+    `## ${c.how.h2}`,
+    "",
+    ...c.how.steps.map((s, i) => `${i + 1}. **${s.title}.** ${s.text}`),
+    "",
+    `### ${c.how.rulesH3}`,
+    "",
+    c.how.rulesText,
+    "",
+    `## ${c.extras.h2}`,
+    "",
+    `### ${c.extras.memoryH3}`,
+    "",
+    `${c.extras.memoryText} File: ${c.extras.memoryFile}`,
+    "",
+    `### ${c.extras.quotaH3}`,
+    "",
+    `${c.extras.quotaText} File: ${c.extras.quotaFile}`,
+    "",
+    `## ${c.limits.h2}`,
+    "",
+    c.limits.lead,
+    "",
+    ...c.limits.items.map((i) => `- ${i}`),
+    "",
+    c.limits.closing,
+    "",
+    `## ${c.install.h2}`,
+    "",
+    ...c.install.steps.map((s, i) => `${i + 1}. **${s.title}.** ${s.text}${s.code ? ` \`${s.code}\`` : ""}`),
+    "",
+    c.install.note,
+    "",
+    `## ${c.faq.h2}`,
+    "",
+    ...c.faq.items.flatMap((item) => [`### ${item.q}`, "", item.a, ""]),
+  ];
+  return new Response(parts.join("\n"), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+};

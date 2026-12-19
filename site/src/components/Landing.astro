@@ -1,6 +1,7 @@
 ---
 import { copy, RULES_YAML, type Lang } from "../i18n";
-import { DEMO_CHIPS, inline } from "../lib";
+import { DEMO_CHIPS, inline, pagePath } from "../lib";
+import LangSwitch from "./LangSwitch.astro";
 
 interface Props {
   lang: Lang;
@@ -16,18 +17,18 @@ const repo = "https://github.com/SimioDev/recallsafe";
 
 <header class="top">
   <div class="wrap top-row">
-    <a class="brand" href={lang === "en" ? `${base}/` : `${base}/es/`}>
+    <a class="brand" href={pagePath(base, lang)}>
       <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
         <path d="M16 2 4 7v8c0 7.2 5 13.2 12 15 7-1.8 12-7.8 12-15V7z" fill="#2140ff"></path>
         <path d="m10.5 16.2 4 4 7.2-8.2" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="square"></path>
       </svg>
       <span>RecallSafe</span>
     </a>
-    <nav aria-label="Main">
+    <div class="top-links">
       <a href={repo}>{c.nav.github}</a>
-      <a href="https://www.npmjs.com/package/recallsafe">{c.nav.npm}</a>
-      <a class="lang" href={c.nav.otherHref} hreflang={lang === "en" ? "es" : "en"}>{c.nav.other}</a>
-    </nav>
+      <a class="npm-link" href="https://www.npmjs.com/package/recallsafe">{c.nav.npm}</a>
+      <LangSwitch lang={lang} />
+    </div>
   </div>
 </header>
 
@@ -64,7 +65,7 @@ const repo = "https://github.com/SimioDev/recallsafe";
     </div>
   </section>
 
-  <section class="catches">
+  <section class="catches" id="blocks">
     <div class="wrap">
       <h2>{c.catches.h2}</h2>
       <p class="section-lead">{c.catches.lead}</p>
@@ -86,7 +87,7 @@ const repo = "https://github.com/SimioDev/recallsafe";
     </div>
   </section>
 
-  <section class="how">
+  <section class="how" id="how">
     <div class="wrap how-grid">
       <div>
         <h2>{c.how.h2}</h2>
@@ -143,7 +144,7 @@ const repo = "https://github.com/SimioDev/recallsafe";
     </div>
   </section>
 
-  <section class="install">
+  <section class="install" id="install">
     <div class="wrap">
       <h2>{c.install.h2}</h2>
       <ol class="install-steps">
@@ -161,6 +162,20 @@ const repo = "https://github.com/SimioDev/recallsafe";
         ))}
       </ol>
       <p class="note">{c.install.note}</p>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
+    <div class="wrap">
+      <h2>{c.faq.h2}</h2>
+      <div class="faq-list">
+        {c.faq.items.map((item) => (
+          <div class="faq-item">
+            <h3>{item.q}</h3>
+            <p>{item.a}</p>
+          </div>
+        ))}
+      </div>
     </div>
   </section>
 </main>
