@@ -4,15 +4,15 @@
   <img src="assets/logo.png" alt="RecallSafe" width="200">
 </p>
 
-🌐 [Read in English](README.md) | 🌍 [Sitio web](https://simiodev.github.io/recallsafe/es/)
+🌐 [Read in English](README.md) | 🌍 [Sitio web](https://simiodev.github.io/recallsafe/es/) | 📝 [Changelog](CHANGELOG.md)
 
-Guardarraíles de Bash, memoria semántica y seguimiento de cuota para Claude Code, todo corriendo como archivos locales en tu propia máquina. Una instalación, cero servicios externos: sin cuenta en la nube, sin vault, sin servidor que mantener, y nada que deje de funcionar el día que un proveedor decida cobrarlo.
+Guardarraíles de Bash, memoria semántica y seguimiento de cuota para Claude Code, todo corriendo como archivos locales en tu propia máquina. Los guardarraíles también funcionan con Cursor y opencode (beta). Una instalación, cero servicios externos: sin cuenta en la nube, sin vault, sin servidor que mantener, y nada que deje de funcionar el día que un proveedor decida cobrarlo.
 
 ## Qué hace
 
 RecallSafe se apoya en tres pilares:
 
-1. **Guardarraíles de Bash configurables.** Antes de que Claude Code ejecute un comando Bash, RecallSafe lo revisa contra un conjunto de ~40 reglas en una docena de categorías. Si matchea, bloquea el comando con un mensaje explicando por qué; todo lo demás pasa sin tocarlo. Las reglas viven en un archivo YAML editable a mano, así que agregas lo que tu propia infra necesite.
+1. **Guardarraíles de Bash configurables.** Antes de que tu agente de código ejecute un comando Bash, RecallSafe lo revisa contra un conjunto de 49 reglas en una docena de categorías. Si matchea, bloquea el comando con un mensaje explicando por qué; todo lo demás pasa sin tocarlo. Las reglas viven en un archivo YAML editable a mano, así que agregas lo que tu propia infra necesite.
    - `kubectl`/escrituras en Docker Swarm, `git push --force` (también refspecs `+main` y `:main`) a main/master/develop/release, `git reset --hard`, `git clean -fd`, `rm -rf` sobre un path raíz, `find` con `-delete`/`-exec rm` sobre `/` o `~`, `curl`/`wget`/`base64` canalizados a una shell
    - Filesystem/disco (`dd`/`mkfs`/`parted`/`sgdisk` sobre un dispositivo crudo), permisos (`chmod 777`, `chmod`/`chown` recursivo sobre un path raíz del sistema), destrucción de credenciales (`.ssh`/`.aws`/`.kube`/`.gnupg`/`.docker`)
    - Matar procesos (`kill -9`/`pkill`/`killall` sobre algo crítico), gestión de servicios (`systemctl`/`service` stop sobre un servicio crítico)
@@ -20,11 +20,11 @@ RecallSafe se apoya en tres pilares:
    - CLIs de bases de datos (`redis-cli FLUSHALL`/`FLUSHDB`, `mongosh`/`mongo --eval` tirando una BD/colección, `mongorestore --drop`, `mysqladmin drop`), SQL crudo `DROP TABLE/DATABASE`, `terraform destroy`/`apply -destroy` (y `tofu`)
    - CLI básico de nube (`aws s3 rm --recursive`/`rb --force`, `aws ec2 terminate-instances`, `aws rds delete-db-instance`, `gcloud compute/sql instances delete`, `az vm delete`, `az group delete`)
 
-   Es cobertura sólida del día a día en categorías reales, no un motor de políticas enterprise de 100+ categorías; ver "Lo que los guardarraíles NO son" más abajo para los límites honestos. Claude Code no trae nada equivalente a esto hoy, y combinarlo con la memoria y el seguimiento de cuota de abajo en un solo paquete liviano es la parte genuinamente única.
+   Es cobertura sólida del día a día en categorías reales, no un motor de políticas enterprise de 100+ categorías; ver "Lo que los guardarraíles NO son" más abajo para los límites honestos. Claude Code no trae hoy una lista predefinida de comandos bloqueados; RecallSafe la agrega, y la combina con la memoria y el seguimiento de cuota de abajo en un solo paquete liviano.
 2. **Memoria semántica entre sesiones.** Cuando una sesión termina, RecallSafe genera un embedding de en qué trabajaste realmente (local, con un modelo ONNX) y lo guarda como una línea de JSON en `~/.recallsafe/memory.jsonl`. Cuando arranca una sesión nueva en el mismo directorio de trabajo, busca en ese historial por similitud de embedding e imprime de vuelta el contexto pasado más relevante. La memoria nativa de Claude Code guarda notas que escribe sobre correcciones y preferencias; la memoria de RecallSafe es otra cosa: recall semántico real sobre el contenido de sesiones pasadas, no una lista corrida de preferencias declaradas. Usa una, la otra, o las dos; no entran en conflicto.
 3. **Conciencia de cuota/costo, con una señal de ritmo que Claude Code no te puede dar.** En `SessionEnd`, RecallSafe lee el archivo de transcript de la propia sesión, suma el uso de tokens, y agrega los totales a `~/.recallsafe/quota.jsonl`. `recallsafe status` reporta totales de hoy/semana (UTC), y una vez que hay al menos una semana completa de historial previo, una línea de ritmo comparando la tasa diaria de esta semana contra tu propio promedio. El `/usage` nativo de Claude Code es en tiempo real y está atado a tu límite de plan; RecallSafe agrega un historial local persistente en su lugar. Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en inglés) para la salvedad sobre la fuente de datos.
 
-Todo son archivos locales bajo `~/.recallsafe/` más un paso de registro de hooks en `~/.claude/settings.json`. Sin vault, sin orquestación multiagente, sin cuenta en la nube, y nada que llame a casa.
+Todo son archivos locales bajo `~/.recallsafe/` más un paso de registro de hooks en la configuración de tu agente (`~/.claude/settings.json`, `~/.cursor/hooks.json` o un archivo de plugin de opencode). Sin vault, sin orquestación multiagente, sin cuenta en la nube, y nada que llame a casa.
 
 ## Instalación rápida
 
@@ -95,6 +95,8 @@ Gaps conocidos y aceptados (lista completa en [docs/ARCHITECTURE.md](docs/ARCHIT
 - **Sin cuenta, sin servicio en la nube.** Todo el almacenamiento son archivos locales. La *primera* vez que hacen falta embeddings, `@huggingface/transformers` descarga una vez el modelo `Xenova/all-MiniLM-L6-v2` por red; después queda cacheado y corre totalmente offline. Si esa descarga falla o da timeout, las llamadas de embedding resuelven a `null` en vez de colgarse o crashear: la búsqueda de memoria cae entonces a orden por recencia en vez de similitud.
 - **Qué se escribe y dónde:**
   - `~/.claude/settings.json`: cuatro entradas de hook mezcladas por `recallsafe init` (hooks existentes y `statusLine` quedan intactos).
+  - `~/.cursor/hooks.json`: una entrada `beforeShellExecution`, solo si ejecutas `recallsafe init --agent cursor` (los hooks existentes quedan intactos).
+  - `~/.config/opencode/plugins/recallsafe.ts`: el plugin de guardarraíles, solo si ejecutas `recallsafe init --agent opencode`.
   - `~/.recallsafe/rules.yaml`: reglas de guardarraíles.
   - `~/.recallsafe/memory.jsonl`: entradas de memoria semántica.
   - `~/.recallsafe/quota.jsonl`: entradas de uso de tokens.
