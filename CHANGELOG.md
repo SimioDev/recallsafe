@@ -2,6 +2,11 @@
 
 All notable changes to RecallSafe are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Gemini CLI support for the guardrails (beta): `recallsafe init --agent gemini` registers a `BeforeTool` hook for `run_shell_command` in `~/.gemini/settings.json` without touching your existing settings or hooks, and `recallsafe check --format gemini` reads Gemini CLI's JSON payload.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

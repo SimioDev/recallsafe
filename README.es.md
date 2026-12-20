@@ -59,11 +59,12 @@ El motor de guardarraíles no depende de Claude Code. El registro de cuota sí; 
 ```bash
 recallsafe init --agent cursor     # registra un hook beforeShellExecution en ~/.cursor/hooks.json
 recallsafe init --agent opencode   # escribe un plugin en ~/.config/opencode/plugins/recallsafe.ts
+recallsafe init --agent gemini     # registra un hook BeforeTool en ~/.gemini/settings.json
 ```
 
-Cualquier otro agente que pueda ejecutar un comando antes de correr un comando de shell puede llamar a `recallsafe check` directamente: lee el comando por stdin y sale con código 2 y el motivo por stderr cuando una regla coincide (`--format cursor` y `--format claude` leen el JSON de cada agente).
+Cualquier otro agente que pueda ejecutar un comando antes de correr un comando de shell puede llamar a `recallsafe check` directamente: lee el comando por stdin y sale con código 2 y el motivo por stderr cuando una regla coincide (`--format cursor`, `--format claude` y `--format gemini` leen el JSON de cada agente).
 
-Estos adaptadores siguen el contrato de hooks documentado de cada herramienta y están cubiertos por tests que simulan cómo los llama el agente. Aún no se han verificado dentro de las apps reales de Cursor y opencode, así que tómalos como beta y [cuéntanos qué ves](https://github.com/SimioDev/recallsafe/issues).
+Estos adaptadores siguen el contrato de hooks documentado de cada herramienta y están cubiertos por tests que simulan cómo los llama el agente. Aún no se han verificado dentro de las apps reales de Cursor, opencode y Gemini CLI, así que tómalos como beta y [cuéntanos qué ves](https://github.com/SimioDev/recallsafe/issues).
 
 ## Usa la memoria desde cualquier agente con MCP (beta)
 
@@ -111,6 +112,7 @@ Gaps conocidos y aceptados (lista completa en [docs/ARCHITECTURE.md](docs/ARCHIT
   - `~/.claude/settings.json`: cuatro entradas de hook mezcladas por `recallsafe init` (hooks existentes y `statusLine` quedan intactos).
   - `~/.cursor/hooks.json`: una entrada `beforeShellExecution`, solo si ejecutas `recallsafe init --agent cursor` (los hooks existentes quedan intactos).
   - `~/.config/opencode/plugins/recallsafe.ts`: el plugin de guardarraíles, solo si ejecutas `recallsafe init --agent opencode`.
+  - `~/.gemini/settings.json`: una entrada `BeforeTool`, solo si ejecutas `recallsafe init --agent gemini` (la configuración y los hooks existentes no se tocan).
   - `~/.recallsafe/rules.yaml`: reglas de guardarraíles.
   - `~/.recallsafe/memory.jsonl`: entradas de memoria semántica.
   - `~/.recallsafe/quota.jsonl`: entradas de uso de tokens.
