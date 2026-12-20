@@ -1,6 +1,6 @@
 {
   "name": "recallsafe",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Bash guardrails and local semantic memory for AI coding agents (Claude Code, Cursor, opencode, any MCP client), plus quota tracking for Claude Code",
   "keywords": [
     "claude-code",

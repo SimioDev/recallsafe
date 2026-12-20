@@ -107,7 +107,7 @@ export const copy: Record<Lang, Copy> = {
     },
     hero: {
       h1: "RecallSafe stops your coding agent before it breaks something.",
-      sub: "Every Bash command your agent wants to run, in Claude Code, Cursor or opencode, is checked against your local rules first. The destructive ones are blocked, with the reason. Nothing leaves your machine.",
+      sub: "Every Bash command your agent wants to run, in Claude Code, Cursor, opencode or Gemini CLI, is checked against your local rules first. The destructive ones are blocked, with the reason. Nothing leaves your machine.",
       installLabel: "Install",
       copy: "Copy",
       copied: "Copied",
@@ -171,7 +171,7 @@ export const copy: Record<Lang, Copy> = {
       steps: [
         {
           title: "Your agent asks to run a command",
-          text: "A hook (PreToolUse in Claude Code, beforeShellExecution in Cursor, a plugin in opencode) hands the command to RecallSafe before anything executes.",
+          text: "A hook (PreToolUse in Claude Code, beforeShellExecution in Cursor, a plugin in opencode, BeforeTool in Gemini CLI) hands the command to RecallSafe before anything executes.",
         },
         {
           title: "RecallSafe reads it like a shell would",
@@ -220,7 +220,7 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Register the hooks",
-          text: "It merges four hooks into your Claude Code settings without touching the ones you already have. Using Cursor or opencode? Add --agent cursor or --agent opencode.",
+          text: "It merges four hooks into your Claude Code settings without touching the ones you already have. Using Cursor, opencode or Gemini CLI? Add --agent cursor, --agent opencode or --agent gemini.",
           code: "recallsafe init",
         },
         {
@@ -228,7 +228,7 @@ export const copy: Record<Lang, Copy> = {
           text: "Ask it to run `terraform destroy`. It is harmless to try even if Terraform is not installed.",
         },
       ],
-      note: "Guardrails: Claude Code, plus Cursor and opencode in beta. Memory: Claude Code, plus any MCP agent in beta. Quota: Claude Code. Needs Node 22.12 or later.",
+      note: "Guardrails: Claude Code, plus Cursor, opencode and Gemini CLI in beta. Memory: Claude Code, plus any MCP agent in beta. Quota: Claude Code. Needs Node 22.12 or later.",
     },
     faq: {
       h2: "Questions people ask",
@@ -238,8 +238,8 @@ export const copy: Record<Lang, Copy> = {
           a: "RecallSafe is an open-source command-line tool for AI coding agents. It checks every Bash command your agent wants to run against local rules and blocks the destructive ones, remembers what you worked on across sessions, and keeps a local history of your token usage. It runs on your own machine.",
         },
         {
-          q: "Does it work with Cursor, opencode or other coding agents?",
-          a: "The guardrails do, in beta: run recallsafe init --agent cursor or --agent opencode, or call recallsafe check from any agent that can run a command before a shell command. Memory works with any MCP agent through recallsafe mcp (beta). Quota tracking is still Claude Code only, because it reads its session transcripts.",
+          q: "Does it work with Cursor, opencode, Gemini CLI or other coding agents?",
+          a: "The guardrails do, in beta: run recallsafe init --agent cursor, --agent opencode or --agent gemini, or call recallsafe check from any agent that can run a command before a shell command. Memory works with any MCP agent through recallsafe mcp (beta). Quota tracking is still Claude Code only, because it reads its session transcripts.",
         },
         {
           q: "Does RecallSafe send my commands or code anywhere?",
@@ -296,7 +296,7 @@ export const copy: Record<Lang, Copy> = {
     },
     hero: {
       h1: "RecallSafe frena a tu agente de código antes de que rompa algo.",
-      sub: "Cada comando Bash que tu agente quiere ejecutar, en Claude Code, Cursor u opencode, se revisa primero contra tus reglas locales. Los destructivos se bloquean, con el motivo. Nada sale de tu máquina.",
+      sub: "Cada comando Bash que tu agente quiere ejecutar, en Claude Code, Cursor, opencode o Gemini CLI, se revisa primero contra tus reglas locales. Los destructivos se bloquean, con el motivo. Nada sale de tu máquina.",
       installLabel: "Instalar",
       copy: "Copiar",
       copied: "Copiado",
@@ -360,7 +360,7 @@ export const copy: Record<Lang, Copy> = {
       steps: [
         {
           title: "Tu agente pide ejecutar un comando",
-          text: "Un hook (PreToolUse en Claude Code, beforeShellExecution en Cursor, un plugin en opencode) le entrega el comando a RecallSafe antes de que se ejecute nada.",
+          text: "Un hook (PreToolUse en Claude Code, beforeShellExecution en Cursor, un plugin en opencode, BeforeTool en Gemini CLI) le entrega el comando a RecallSafe antes de que se ejecute nada.",
         },
         {
           title: "RecallSafe lo lee como lo leería una shell",
@@ -409,7 +409,7 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Registra los hooks",
-          text: "Mezcla cuatro hooks en tu configuración de Claude Code sin tocar los que ya tienes. ¿Usas Cursor u opencode? Agrega --agent cursor o --agent opencode.",
+          text: "Mezcla cuatro hooks en tu configuración de Claude Code sin tocar los que ya tienes. ¿Usas Cursor, opencode o Gemini CLI? Agrega --agent cursor, --agent opencode o --agent gemini.",
           code: "recallsafe init",
         },
         {
@@ -417,7 +417,7 @@ export const copy: Record<Lang, Copy> = {
           text: "Pídele que corra `terraform destroy`. Es inofensivo probarlo aunque no tengas Terraform instalado.",
         },
       ],
-      note: "Guardarraíles: Claude Code, y Cursor y opencode en beta. Memoria: Claude Code, y cualquier agente con MCP en beta. Cuota: Claude Code. Requiere Node 22.12 o superior.",
+      note: "Guardarraíles: Claude Code, y Cursor, opencode y Gemini CLI en beta. Memoria: Claude Code, y cualquier agente con MCP en beta. Cuota: Claude Code. Requiere Node 22.12 o superior.",
     },
     faq: {
       h2: "Preguntas frecuentes",
@@ -427,8 +427,8 @@ export const copy: Record<Lang, Copy> = {
           a: "RecallSafe es una herramienta de línea de comandos de código abierto para agentes de código con IA. Revisa cada comando Bash que tu agente quiere ejecutar contra reglas locales y bloquea los destructivos, recuerda en qué trabajaste entre sesiones y lleva un historial local de tu consumo de tokens. Funciona en tu propia máquina.",
         },
         {
-          q: "¿Funciona con Cursor, opencode u otros agentes de código?",
-          a: "Los guardarraíles sí, en beta: ejecuta recallsafe init --agent cursor o --agent opencode, o llama a recallsafe check desde cualquier agente que pueda ejecutar un comando antes de un comando de shell. La memoria funciona con cualquier agente con MCP mediante recallsafe mcp (beta). El registro de cuota sigue siendo solo para Claude Code, porque lee sus transcripts de sesión.",
+          q: "¿Funciona con Cursor, opencode, Gemini CLI u otros agentes de código?",
+          a: "Los guardarraíles sí, en beta: ejecuta recallsafe init --agent cursor, --agent opencode o --agent gemini, o llama a recallsafe check desde cualquier agente que pueda ejecutar un comando antes de un comando de shell. La memoria funciona con cualquier agente con MCP mediante recallsafe mcp (beta). El registro de cuota sigue siendo solo para Claude Code, porque lee sus transcripts de sesión.",
         },
         {
           q: "¿RecallSafe envía mis comandos o mi código a algún lado?",
@@ -485,7 +485,7 @@ export const copy: Record<Lang, Copy> = {
     },
     hero: {
       h1: "RecallSafe arrête votre agent de code avant qu'il ne casse quelque chose.",
-      sub: "Chaque commande Bash que votre agent veut exécuter, dans Claude Code, Cursor ou opencode, est d'abord vérifiée par rapport à vos règles locales. Les commandes destructrices sont bloquées, avec la raison. Rien ne quitte votre machine.",
+      sub: "Chaque commande Bash que votre agent veut exécuter, dans Claude Code, Cursor, opencode ou Gemini CLI, est d'abord vérifiée par rapport à vos règles locales. Les commandes destructrices sont bloquées, avec la raison. Rien ne quitte votre machine.",
       installLabel: "Installer",
       copy: "Copier",
       copied: "Copié",
@@ -549,7 +549,7 @@ export const copy: Record<Lang, Copy> = {
       steps: [
         {
           title: "Votre agent demande à exécuter une commande",
-          text: "Un hook (PreToolUse dans Claude Code, beforeShellExecution dans Cursor, un plugin dans opencode) transmet la commande à RecallSafe avant toute exécution.",
+          text: "Un hook (PreToolUse dans Claude Code, beforeShellExecution dans Cursor, un plugin dans opencode, BeforeTool dans Gemini CLI) transmet la commande à RecallSafe avant toute exécution.",
         },
         {
           title: "RecallSafe la lit comme le ferait un shell",
@@ -598,7 +598,7 @@ export const copy: Record<Lang, Copy> = {
         },
         {
           title: "Enregistrez les hooks",
-          text: "Il fusionne quatre hooks dans votre configuration de Claude Code sans toucher à ceux que vous avez déjà. Vous utilisez Cursor ou opencode ? Ajoutez --agent cursor ou --agent opencode.",
+          text: "Il fusionne quatre hooks dans votre configuration de Claude Code sans toucher à ceux que vous avez déjà. Vous utilisez Cursor, opencode ou Gemini CLI ? Ajoutez --agent cursor, --agent opencode ou --agent gemini.",
           code: "recallsafe init",
         },
         {
@@ -606,7 +606,7 @@ export const copy: Record<Lang, Copy> = {
           text: "Demandez-lui d'exécuter `terraform destroy`. Sans danger, même si Terraform n'est pas installé.",
         },
       ],
-      note: "Garde-fous : Claude Code, plus Cursor et opencode en bêta. Mémoire : Claude Code, plus tout agent MCP en bêta. Quota : Claude Code. Nécessite Node 22.12 ou supérieur.",
+      note: "Garde-fous : Claude Code, plus Cursor, opencode et Gemini CLI en bêta. Mémoire : Claude Code, plus tout agent MCP en bêta. Quota : Claude Code. Nécessite Node 22.12 ou supérieur.",
     },
     faq: {
       h2: "Questions fréquentes",
@@ -616,8 +616,8 @@ export const copy: Record<Lang, Copy> = {
           a: "RecallSafe est un outil en ligne de commande open source pour les agents de code IA. Il vérifie chaque commande Bash que votre agent veut exécuter selon des règles locales et bloque les commandes destructrices, se souvient de ce sur quoi vous avez travaillé d'une session à l'autre et tient un historique local de votre consommation de tokens. Il fonctionne sur votre propre machine.",
         },
         {
-          q: "Fonctionne-t-il avec Cursor, opencode ou d'autres agents de code ?",
-          a: "Les garde-fous, oui, en bêta : exécutez recallsafe init --agent cursor ou --agent opencode, ou appelez recallsafe check depuis tout agent capable d'exécuter une commande avant une commande shell. La mémoire fonctionne avec tout agent MCP via recallsafe mcp (bêta). Le suivi du quota reste réservé à Claude Code, car il lit ses transcripts de session.",
+          q: "Fonctionne-t-il avec Cursor, opencode, Gemini CLI ou d'autres agents de code ?",
+          a: "Les garde-fous, oui, en bêta : exécutez recallsafe init --agent cursor, --agent opencode ou --agent gemini, ou appelez recallsafe check depuis tout agent capable d'exécuter une commande avant une commande shell. La mémoire fonctionne avec tout agent MCP via recallsafe mcp (bêta). Le suivi du quota reste réservé à Claude Code, car il lit ses transcripts de session.",
         },
         {
           q: "RecallSafe envoie-t-il mes commandes ou mon code quelque part ?",

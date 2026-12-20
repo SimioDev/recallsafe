@@ -11,7 +11,7 @@ export const GET: APIRoute = ({ site }) => {
   const body = [
     "# RecallSafe",
     "",
-    `> ${c.description} Guardrails for Claude Code, plus Cursor and opencode in beta; memory for any MCP agent in beta; quota tracking for Claude Code. MIT license.`,
+    `> ${c.description} Guardrails for Claude Code, plus Cursor, opencode and Gemini CLI in beta; memory for any MCP agent in beta; quota tracking for Claude Code. MIT license.`,
     "",
     "RecallSafe is a command-line tool installed with `npm install -g recallsafe` and registered with `recallsafe init`. It adds three things, all stored as local files under ~/.recallsafe/: guardrails that block destructive Bash commands, semantic memory across sessions, and a local token-usage history. Other agents use the memory through the `recallsafe mcp` server; quota tracking works with Claude Code only.",
     "",
