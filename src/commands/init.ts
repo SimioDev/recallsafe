@@ -108,6 +108,23 @@ export function runInitCursor(
   warnIfNotOnPath(checkResolvable, "hook");
 }
 
+export const GEMINI_HOOK_COMMAND = "recallsafe check --format gemini";
+
+export function runInitGemini(
+  settingsPath: string,
+  checkResolvable: () => boolean = isRecallSafeOnPath,
+): void {
+  const initial: object = existsSync(settingsPath)
+    ? JSON.parse(readFileSync(settingsPath, "utf8"))
+    : {};
+  writeJsonSafely(
+    settingsPath,
+    mergeHookEntry(initial, "BeforeTool", "run_shell_command", GEMINI_HOOK_COMMAND),
+  );
+  ensureInitialized();
+  warnIfNotOnPath(checkResolvable, "hook");
+}
+
 export function runInitOpencode(
   pluginPath: string,
   checkResolvable: () => boolean = isRecallSafeOnPath,

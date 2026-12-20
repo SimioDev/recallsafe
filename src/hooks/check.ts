@@ -1,6 +1,6 @@
 import { blockMessageFor } from "./evaluate.js";
 
-export const CHECK_FORMATS = ["plain", "claude", "cursor"] as const;
+export const CHECK_FORMATS = ["plain", "claude", "cursor", "gemini"] as const;
 export type CheckFormat = (typeof CHECK_FORMATS)[number];
 
 export interface CheckResult {

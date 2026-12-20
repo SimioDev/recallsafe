@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pc from "picocolors";
 import { getRecallSafeDir } from "./config/paths.js";
-import { runInit, runInitCursor, runInitOpencode } from "./commands/init.js";
+import { runInit, runInitCursor, runInitGemini, runInitOpencode } from "./commands/init.js";
 import { runStatus } from "./commands/status.js";
 import { runRulesEdit } from "./commands/rulesEdit.js";
 import { CHECK_FORMATS, handleCheck, type CheckFormat } from "./hooks/check.js";
@@ -105,8 +105,9 @@ function helpText(): string {
     "  init         Install RecallSafe hooks into ~/.claude/settings.json",
     "  init --agent cursor   Install the guardrail hook into ~/.cursor/hooks.json",
     "  init --agent opencode Install the guardrail plugin into ~/.config/opencode/plugins/",
+    "  init --agent gemini   Install the guardrail hook into ~/.gemini/settings.json",
     "  mcp          Run the memory MCP server over stdio (for any MCP-capable agent)",
-    "  check        Check one command (stdin) against the rules. --format plain|claude|cursor",
+    "  check        Check one command (stdin) against the rules. --format plain|claude|cursor|gemini",
     "  status       Show memory, quota, and guardrail rule status",
     "  rules edit   Open ~/.recallsafe/rules.yaml in $EDITOR",
     "  --version    Print the installed version",
@@ -164,6 +165,18 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<void> {
     console.log(
       `${pc.green("RecallSafe guardrails registered for Cursor.")} Hook merged into ${hooksPath}.\n\n` +
         `Next: restart Cursor, then ask the agent to run ${pc.bold("terraform destroy")} ` +
+        `(harmless even if terraform isn't installed). Memory and quota tracking are ` +
+        `Claude Code only for now.`,
+    );
+    return;
+  }
+
+  if (command === "init" && flagValue(argv, "--agent") === "gemini") {
+    const settingsPath = join(process.env.HOME ?? "", ".gemini", "settings.json");
+    runInitGemini(settingsPath);
+    console.log(
+      `${pc.green("RecallSafe guardrails registered for Gemini CLI.")} Hook merged into ${settingsPath}.\n\n` +
+        `Next: restart Gemini CLI, then ask the agent to run ${pc.bold("terraform destroy")} ` +
         `(harmless even if terraform isn't installed). Memory and quota tracking are ` +
         `Claude Code only for now.`,
     );

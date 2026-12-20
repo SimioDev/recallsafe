@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runInitCursor } from "../../src/commands/init.js";
+import { runInitCursor, runInitGemini } from "../../src/commands/init.js";
 import { mergeCursorHook } from "../../src/config/cursorHooks.js";
 import { handleCheck } from "../../src/hooks/check.js";
 
@@ -90,6 +90,46 @@ describe("cursor hook registration", () => {
       expect(written.hooks.beforeShellExecution).toHaveLength(1);
     } finally {
       process.env.HOME = originalHome;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("gemini guardrail hook", () => {
+  it("blocks a destructive shell call with exit 2 and the reason on stderr", () => {
+    const payload = JSON.stringify({
+      hook_event_name: "BeforeTool",
+      tool_name: "run_shell_command",
+      tool_input: { command: "terraform destroy" },
+    });
+    const result = handleCheck("gemini", payload);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toBeTruthy();
+  });
+
+  it("allows a harmless command and garbage input", () => {
+    const ok = JSON.stringify({ tool_name: "run_shell_command", tool_input: { command: "ls" } });
+    expect(handleCheck("gemini", ok).exitCode).toBe(0);
+    expect(handleCheck("gemini", "not json").exitCode).toBe(0);
+  });
+
+  it("runInitGemini merges into ~/.gemini/settings.json once and keeps other keys", () => {
+    const home = mkdtempSync(join(tmpdir(), "recallsafe-gemini-"));
+    try {
+      const path = join(home, ".gemini", "settings.json");
+      mkdirSync(join(home, ".gemini"), { recursive: true });
+      writeFileSync(path, JSON.stringify({ theme: "dark" }));
+      runInitGemini(path, () => true);
+      runInitGemini(path, () => true);
+      const written = JSON.parse(readFileSync(path, "utf8"));
+      expect(written.theme).toBe("dark");
+      expect(written.hooks.BeforeTool).toEqual([
+        {
+          matcher: "run_shell_command",
+          hooks: [{ type: "command", command: "recallsafe check --format gemini" }],
+        },
+      ]);
+    } finally {
       rmSync(home, { recursive: true, force: true });
     }
   });
