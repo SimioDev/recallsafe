@@ -2,6 +2,11 @@
 
 All notable changes to RecallSafe are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The opencode guardrail adapter is now verified inside the real app (opencode 2.6.6): a destructive command is blocked and the agent receives the reason, a harmless one runs. It stays marked beta until it has had more use.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

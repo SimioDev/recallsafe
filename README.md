@@ -64,7 +64,7 @@ recallsafe init --agent gemini     # registers a BeforeTool hook in ~/.gemini/se
 
 Any other agent that can run a command before a shell command executes can call `recallsafe check` directly: it reads the command from stdin and exits with code 2 and the reason on stderr when a rule matches (`--format cursor`, `--format claude` and `--format gemini` read each agent's JSON payload instead).
 
-These adapters follow each tool's documented hook contract and are covered by tests that simulate how the agent calls them. They have not yet been verified inside the real Cursor, opencode and Gemini CLI apps, so treat them as beta and [report what you see](https://github.com/SimioDev/recallsafe/issues).
+These adapters follow each tool's documented hook contract and are covered by tests that simulate how the agent calls them. The opencode adapter has been verified inside the real app (opencode 2.6.6 blocked `terraform destroy` and passed a harmless command). They have not yet been verified inside the real Cursor and Gemini CLI apps, so treat those as beta and [report what you see](https://github.com/SimioDev/recallsafe/issues).
 
 ## Use the memory from any MCP agent (beta)
 
